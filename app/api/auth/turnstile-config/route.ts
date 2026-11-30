@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getShopEnv } from "@/lib/cloudflare/env";
 
+export const dynamic = "force-dynamic";
+
 
 export async function GET() {
   try {
