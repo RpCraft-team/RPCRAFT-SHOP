@@ -10,9 +10,23 @@ type Product = {
 };
 type Profile = { id: string; username: string; role: "owner" | "admin" | "seller" | "user" };
 
-const money = (n: number) => new Intl.NumberFormat("fa-IR").format(n) + " تومان";
+const money = (n: number, language: "fa" | "en") => new Intl.NumberFormat(language === "fa" ? "fa-IR" : "en-US").format(n) + (language === "fa" ? " تومان" : " Toman");
 
 export default function Home() {
+  const [language, setLanguage] = useState<"fa" | "en">("fa");
+  const t = (fa: string, en: string) => language === "fa" ? fa : en;
+
+  useEffect(() => {
+    const saved = localStorage.getItem("rpcraft-language");
+    if (saved === "fa" || saved === "en") { setLanguage(saved); document.cookie = `rpcraft-language=${saved}; path=/; max-age=31536000; samesite=lax`; }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === "fa" ? "rtl" : "ltr";
+    localStorage.setItem("rpcraft-language", language);
+    document.cookie = `rpcraft-language=${language}; path=/; max-age=31536000; samesite=lax`;
+  }, [language]);
   const [products, setProducts] = useState<Product[]>([]);
   const [pendingProducts, setPendingProducts] = useState<Product[]>([]);
   const [myProducts, setMyProducts] = useState<Product[]>([]);
@@ -47,13 +61,14 @@ export default function Home() {
   });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [siteSettings, setSiteSettings] = useState({site_name:"RPCRAFT SHOP",site_description:"بازارچه تخصصی پلاگین‌های ماینکرفت",support_telegram:"https://t.me/rpcraft_team",maintenance_mode:false});
+  const [siteSettings, setSiteSettings] = useState({site_name:"RPCRAFT SHOP",site_description:"A marketplace for free and premium Minecraft plugins",support_telegram:"https://t.me/rpcraft_team",maintenance_mode:false});
   const [settingsLoading, setSettingsLoading] = useState(false);
 
   const [mobileMenu, setMobileMenu] = useState(false);
   const [accountMenu, setAccountMenu] = useState(false);
   const [auth, setAuth] = useState({ username: "", email: "", phone: "", password: "" });
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
   const [emailVerification, setEmailVerification] = useState(false);
   const [forgotMode, setForgotMode] = useState<"request" | "reset" | false>(false);
@@ -68,43 +83,78 @@ export default function Home() {
   useEffect(() => {
     let active = true;
     api("/api/auth/turnstile-config").then(data => {
-      if (active) setTurnstileSiteKey(data.siteKey || "");
-    }).catch(() => {});
+      if (!active) return;
+      if (!data.siteKey) {
+        setNotice(t("تنظیمات تأیید امنیتی سایت کامل نیست.", "Security verification is not configured correctly."));
+        return;
+      }
+      setTurnstileSiteKey(data.siteKey);
+    }).catch(() => {
+      if (active) setNotice(t("دریافت تنظیمات تأیید امنیتی ناموفق بود.", "Could not load security verification settings."));
+    });
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (!authOpen || authMode !== "signup" || emailVerification || !turnstileSiteKey || !turnstileRef.current) return;
+    if (!authOpen || emailVerification || forgotMode || !turnstileSiteKey || !turnstileRef.current) return;
     let widgetId: string | number | undefined;
+    let disposed = false;
     const render = () => {
       const ts = (window as any).turnstile;
-      if (!ts || !turnstileRef.current) return;
-      turnstileRef.current.innerHTML = "";
-      widgetId = ts.render(turnstileRef.current, {
-        sitekey: turnstileSiteKey,
-        callback: (token: string) => setTurnstileToken(token),
-        "expired-callback": () => setTurnstileToken(""),
-        "error-callback": () => setTurnstileToken("")
-      });
+      if (disposed || !ts || !turnstileRef.current || widgetId !== undefined) return;
+      try {
+        turnstileRef.current.innerHTML = "";
+        widgetId = ts.render(turnstileRef.current, {
+          sitekey: turnstileSiteKey,
+          callback: (token: string) => setTurnstileToken(token),
+          "expired-callback": () => setTurnstileToken(""),
+          "error-callback": () => {
+            setTurnstileToken("");
+            setNotice(t("تأیید امنیتی با خطا مواجه شد. دوباره تلاش کن.", "Security verification failed. Please try again."));
+          }
+        });
+      } catch {
+        setNotice(t("نمایش تأیید امنیتی ممکن نشد. صفحه را دوباره بارگذاری کن.", "Could not display security verification. Please reload the page."));
+      }
     };
-    const existing = document.querySelector('script[data-turnstile="rpcraft"]');
-    if ((window as any).turnstile) render();
-    else if (existing) existing.addEventListener("load", render, { once: true });
-    else {
+    const onLoad = () => render();
+    const onError = () => setNotice(t("بارگذاری سرویس تأیید امنیتی ناموفق بود.", "Could not load the security verification service."));
+    const existing = document.querySelector<HTMLScriptElement>('script[data-turnstile="rpcraft"]');
+    if ((window as any).turnstile) {
+      render();
+    } else if (existing) {
+      existing.addEventListener("load", onLoad, { once: true });
+      existing.addEventListener("error", onError, { once: true });
+      const poll = window.setInterval(() => {
+        if ((window as any).turnstile) {
+          window.clearInterval(poll);
+          render();
+        }
+      }, 200);
+      const stopPolling = () => window.clearInterval(poll);
+      existing.addEventListener("load", stopPolling, { once: true });
+      existing.addEventListener("error", stopPolling, { once: true });
+    } else {
       const script = document.createElement("script");
       script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
       script.async = true;
       script.defer = true;
       script.dataset.turnstile = "rpcraft";
-      script.onload = render;
+      script.addEventListener("load", onLoad, { once: true });
+      script.addEventListener("error", onError, { once: true });
       document.head.appendChild(script);
     }
     return () => {
+      disposed = true;
+      if (existing) {
+        existing.removeEventListener("load", onLoad);
+        existing.removeEventListener("error", onError);
+      }
       if (widgetId !== undefined) {
         try { (window as any).turnstile?.remove(widgetId); } catch {}
       }
     };
-  }, [authOpen, authMode, emailVerification, turnstileSiteKey]);
+  }, [authOpen, authMode, emailVerification, forgotMode, turnstileSiteKey]);
 
   const api = async (url: string, options: RequestInit = {}) => {
     const response = await fetch(url, {
@@ -130,7 +180,7 @@ export default function Home() {
       const data = await api("/api/products?limit=40");
       setProducts(data.products || []);
     } catch {
-      setNotice("دریافت پلاگین‌ها ناموفق بود.");
+      setNotice(t("دریافت پلاگین‌ها ناموفق بود.", "Could not load plugins."));
     }
   }
 
@@ -177,7 +227,7 @@ export default function Home() {
     setBusy(true);
     try {
       await api("/api/owner/settings", {method:"PATCH",body:JSON.stringify(siteSettings)});
-      setNotice("تنظیمات سایت با موفقیت ذخیره شد.");
+      setNotice(t("تنظیمات سایت با موفقیت ذخیره شد.", "Site settings saved successfully."));
     } catch (e: any) { setNotice(e.message); }
     finally { setBusy(false); }
   }
@@ -238,15 +288,15 @@ export default function Home() {
   }
 
   async function issueResetCode(requestId: string) {
-    if (!window.confirm("برای این درخواست کد بازیابی جدید ساخته شود؟")) return;
+    if (!window.confirm(t("برای این درخواست کد بازیابی جدید ساخته شود؟", "Generate a new recovery code for this request?"))) return;
     setBusy(true);
     try {
       const data = await api("/api/admin/password-resets", {
         method:"POST",
         body:JSON.stringify({requestId})
       });
-      window.alert("ایمیل کاربر: " + data.email + "\\nکد یک‌بارمصرف: " + data.code + "\\nاعتبار: " + data.expiresInMinutes + " دقیقه\\nاین کد را دستی برای کاربر ایمیل کن.");
-      setNotice("کد بازیابی ساخته شد. آن را از طریق ایمیل برای کاربر بفرست.");
+      window.alert(t("ایمیل کاربر: ", "User email: ") + data.email + "\\n" + t("کد یک‌بارمصرف: ", "One-time code: ") + data.code + "\\n" + t("اعتبار: ", "Expires in: ") + data.expiresInMinutes + t(" دقیقه", " minutes") + "\\n" + t("این کد را دستی برای کاربر ایمیل کن.", "Email this code to the user manually."));
+      setNotice(t("کد بازیابی ساخته شد. آن را از طریق ایمیل برای کاربر بفرست.", "Recovery code generated. Send it to the user by email."));
       await loadResetRequests();
     } catch (e: any) { setNotice(e.message); }
     finally { setBusy(false); }
@@ -264,7 +314,7 @@ export default function Home() {
     setBusy(true);
     try {
       await api("/api/admin/reports", {method:"PATCH", body:JSON.stringify({reportId:id,status})});
-      setNotice("وضعیت گزارش به‌روزرسانی شد.");
+      setNotice(t("وضعیت گزارش به‌روزرسانی شد.", "Report status updated."));
       await loadReports();
     } catch (e: any) { setNotice(e.message); }
     finally { setBusy(false); }
@@ -277,7 +327,7 @@ export default function Home() {
         method:"PATCH",
         body:JSON.stringify({applicationId:id,status:approved?"approved":"rejected"})
       });
-      setNotice(approved ? "درخواست فروشندگی تأیید شد." : "درخواست فروشندگی رد شد.");
+      setNotice(approved ? t("درخواست فروشندگی تأیید شد.", "Seller application approved.") : t("درخواست فروشندگی رد شد.", "Seller application rejected."));
       await loadSellerApplications();
       await loadOrdinaryUsers();
     } catch (e: any) { setNotice(e.message); }
@@ -334,7 +384,7 @@ export default function Home() {
       await api("/api/owner/users", {method:"PATCH",body:JSON.stringify({userId,role:"admin"})});
       await loadAdmins();
       await loadOrdinaryUsers();
-      setNotice("دسترسی مدیریتی فعال شد.");
+      setNotice(t("دسترسی مدیریتی فعال شد.", "Administrator access granted."));
     } catch (e: any) { setNotice(e.message); }
     finally { setBusy(false); }
   }
@@ -346,7 +396,7 @@ export default function Home() {
       await loadAdmins();
       await loadOrdinaryUsers();
       setSelectedAdmin("");
-      setNotice("دسترسی مدیریتی لغو شد.");
+      setNotice(t("دسترسی مدیریتی لغو شد.", "Administrator access revoked."));
     } catch (e: any) { setNotice(e.message); }
     finally { setBusy(false); }
   }
@@ -374,7 +424,7 @@ export default function Home() {
         method:"PATCH",
         body:JSON.stringify({adminId:selectedAdmin,...adminPermissions})
       });
-      setNotice("مجوزهای مدیر ذخیره شدند.");
+      setNotice(t("مجوزهای مدیر ذخیره شدند.", "Administrator permissions saved."));
     } catch (e: any) { setNotice(e.message); }
     finally { setBusy(false); }
   }
@@ -414,9 +464,10 @@ export default function Home() {
         setVerificationCode("");
         setAuthMode("login");
         setTurnstileToken("");
-        setNotice("ایمیل با موفقیت تأیید شد. اکنون وارد حساب شو.");
+        setNotice(t("ایمیل با موفقیت تأیید شد. اکنون وارد حساب شو.", "Email verified successfully. You can now sign in."));
       } else if (authMode === "signup") {
-        if (!turnstileToken) throw new Error("لطفاً تأیید امنیتی را کامل کن.");
+        if (!termsAccepted) throw new Error(t("لطفاً ابتدا قوانین و شرایط استفاده را بپذیر.", "Please accept the Terms of Service first."));
+        if (!turnstileToken) throw new Error(t("لطفاً تأیید امنیتی را کامل کن.", "Please complete the security verification."));
         const phone = auth.phone.trim().replace(/[\s()-]/g, "");
         const normalizedPhone = /^09\d{9}$/.test(phone) ? `+98${phone.slice(1)}` : phone;
         const data = await api("/api/auth/register", {
@@ -430,19 +481,20 @@ export default function Home() {
           })
         });
         setEmailVerification(true);
-        setNotice(data.message || "کد تأیید به ایمیلت ارسال شد.");
+        setNotice(data.message || t("کد تأیید به ایمیلت ارسال شد.", "A verification code has been sent to your email."));
       } else {
+        if (!turnstileToken) throw new Error(t("لطفاً تأیید امنیتی را کامل کن.", "Please complete the security verification."));
         const data = await api("/api/auth/login", {
           method:"POST",
-          body:JSON.stringify({username:auth.username.trim(),password:auth.password})
+          body:JSON.stringify({username:auth.username.trim(),password:auth.password,turnstileToken})
         });
         const me = await api("/api/auth/me");
         setSession({user:me.user || data.user});
         setProfile(me.user || data.user);
         setAuthOpen(false);
-        setNotice("با موفقیت وارد شدی.");
+        setNotice(t("با موفقیت وارد شدی.", "Signed in successfully."));
       }
-    } catch (e: any) { setNotice(e.message || "خطا در احراز هویت."); }
+    } catch (e: any) { setNotice(e.message || t("خطا در احراز هویت.", "Authentication failed.")); }
     finally { setBusy(false); }
   }
 
@@ -452,7 +504,7 @@ export default function Home() {
       setSession(null);
       setProfile(null);
       setPanel("none");
-      setNotice("از حساب خارج شدی.");
+      setNotice(t("از حساب خارج شدی.", "You have been signed out."));
     }
   }
 
@@ -460,13 +512,13 @@ export default function Home() {
     e.preventDefault();
     if (!session?.user || !profile) return;
     if (!["owner","seller"].includes(profile.role)) {
-      setNotice("برای ثبت محصول باید درخواست فروشندگی‌ات تأیید شده باشد.");
+      setNotice(t("برای ثبت محصول باید درخواست فروشندگی‌ات تأیید شده باشد.", "Your seller application must be approved before you can submit products."));
       return;
     }
     setBusy(true);
     setNotice("");
     try {
-      if (!form.file || !form.file.name.toLowerCase().endsWith(".jar")) throw new Error("فایل پلاگین با پسوند JAR انتخاب کن.");
+      if (!form.file || !form.file.name.toLowerCase().endsWith(".jar")) throw new Error(t("فایل پلاگین با پسوند JAR انتخاب کن.", "Please select a plugin file with the .jar extension."));
 
       const jarForm = new FormData();
       jarForm.append("kind","jar");
@@ -498,12 +550,12 @@ export default function Home() {
         })
       });
 
-      setNotice(profile.role==="owner"?"پلاگین ثبت و منتشر شد.":"پلاگین برای بررسی مدیر ارسال شد.");
+      setNotice(profile.role==="owner" ? t("پلاگین ثبت و منتشر شد.", "Plugin published successfully.") : t("پلاگین برای بررسی مدیر ارسال شد.", "Plugin submitted for administrator review."));
       setPanel("none");
       setUploadStep(0);
-      setForm({name:"",description:"",price:"0",version:"1.0.0",mc:"1.21.1",platform:"Paper,Spigot,Purpur",category:"ابزار",free:true,file:null,iconFile:null});
+      setForm({name:"",description:"",price:"0",version:"1.0.0",mc:"1.21.1",platform:"Paper,Spigot,Purpur",category:"Tools",free:true,file:null,iconFile:null});
       await loadProducts();
-    } catch (e: any) { setNotice(e.message || "ثبت پلاگین ناموفق بود."); }
+    } catch (e: any) { setNotice(e.message || t("ثبت پلاگین ناموفق بود.", "Could not submit the plugin.")); }
     finally { setBusy(false); }
   }
 
@@ -516,13 +568,13 @@ export default function Home() {
     setBusy(true);
     try {
       await api("/api/seller/apply",{method:"POST",body:JSON.stringify({message:""})});
-      setNotice("درخواست فروشندگی ثبت شد.");
+      setNotice(t("درخواست فروشندگی ثبت شد.", "Seller application submitted."));
     } catch (e: any) { setNotice(e.message); }
     finally { setBusy(false); }
   }
 
   async function moderate(id: string, status: "approved" | "rejected") {
-    const reason = status==="rejected" ? window.prompt("دلیل رد محصول را وارد کن:") : "";
+    const reason = status==="rejected" ? window.prompt(t("دلیل رد محصول را وارد کن:", "Enter the reason for rejecting this product:")) : "";
     if (status==="rejected" && !reason?.trim()) return;
     setBusy(true);
     try {
@@ -530,7 +582,7 @@ export default function Home() {
         method:"PATCH",
         body:JSON.stringify({productId:id,status,reason:reason?.trim() || ""})
       });
-      setNotice(status==="approved"?"پلاگین تأیید شد.":"پلاگین با ثبت دلیل رد شد.");
+      setNotice(status==="approved" ? t("پلاگین تأیید شد.", "Plugin approved.") : t("پلاگین با ثبت دلیل رد شد.", "Plugin rejected with a reason."));
       await loadProducts();
       await loadPendingProducts();
     } catch (e: any) { setNotice(e.message); }
@@ -539,12 +591,12 @@ export default function Home() {
 
   return <main>
     <header className="topbar">
-      <a className="brand" href="#"><span className="brand-mark">RP</span><span>RPCRAFT <b>SHOP</b><small>بازار پلاگین ماینکرفت</small></span></a>
+      <a className="brand" href="#"><span className="brand-mark">RP</span><span>RPCRAFT <b>SHOP</b><small>{t("بازار پلاگین ماینکرفت","Minecraft Plugin Marketplace")}</small></span></a>
       <button className="mobile-toggle" onClick={() => setMobileMenu(!mobileMenu)}><Menu/></button>
       <nav className={mobileMenu ? "nav open" : "nav"}>
-        <a href="#shop" onClick={() => setMobileMenu(false)}>فروشگاه</a>
-        <a href="#free" onClick={() => {setTab("free"); setMobileMenu(false);}}>پلاگین‌های رایگان</a>
-        <a href="#sell" onClick={() => setMobileMenu(false)}>فروشندگی</a>
+        <a href="#shop" onClick={() => setMobileMenu(false)}>{t("فروشگاه","Marketplace")}</a>
+        <a href="#free" onClick={() => {setTab("free"); setMobileMenu(false);}}>{t("پلاگین‌های رایگان","Free Plugins")}</a>
+        <a href="#sell" onClick={() => setMobileMenu(false)}>{t("فروشندگی","Become a Seller")}</a>
       </nav>
       <div className="top-actions">
         {session ? <div className="account-menu-wrap">
@@ -553,161 +605,159 @@ export default function Home() {
             <span className="account-trigger-name">{profile?.username || session.user.email}</span><span>⌄</span>
           </button>
           {accountMenu && <div className="account-dropdown">
-<a href="/support" onClick={() => setAccountMenu(false)}>مرکز پشتیبانی</a>
-            <a href={profile?.username ? `/profile/${encodeURIComponent(profile.username)}` : "#"} onClick={() => setAccountMenu(false)}>مشاهده پروفایل</a>
-            {(profile?.role === "owner" || profile?.role === "seller") && <><button onClick={() => {setAccountMenu(false);loadMyProducts();setPanel("products");}}>محصولات من</button><button onClick={() => {setAccountMenu(false);setPanel("upload");}}>ثبت پلاگین جدید</button></>}
-            {profile?.role === "owner" && <button onClick={() => {setAccountMenu(false);setPanel("settings");}}>تنظیمات مالک</button>}
-            {(profile?.role === "owner" || profile?.role === "admin") && <button onClick={() => {setAccountMenu(false);setPanel("admin");}}>پنل مدیریت {notifications.filter(item => !item.is_read).length ? `(${notifications.filter(item => !item.is_read).length} اعلان جدید)` : ""}</button>}
-            <button className="account-logout" onClick={() => {setAccountMenu(false);signOut();}}>خروج از حساب</button>
+<a href="/support" onClick={() => setAccountMenu(false)}>{t("مرکز پشتیبانی", "Support Center")}</a>
+            <a href={profile?.username ? `/profile/${encodeURIComponent(profile.username)}` : "#"} onClick={() => setAccountMenu(false)}>{t("مشاهده پروفایل", "View Profile")}</a>
+            {(profile?.role === "owner" || profile?.role === "seller") && <><button onClick={() => {setAccountMenu(false);loadMyProducts();setPanel("products");}}>{t("محصولات من", "My Products")}</button><button onClick={() => {setAccountMenu(false);setPanel("upload");}}>{t("ثبت پلاگین جدید", "Submit a Plugin")}</button></>}
+            {profile?.role === "owner" && <button onClick={() => {setAccountMenu(false);setPanel("settings");}}>{t("تنظیمات مالک", "Owner Settings")}</button>}
+            {(profile?.role === "owner" || profile?.role === "admin") && <button onClick={() => {setAccountMenu(false);setPanel("admin");}}>{t("پنل مدیریت", "Admin Panel")} {notifications.filter(item => !item.is_read).length ? `(${notifications.filter(item => !item.is_read).length} ${t("اعلان جدید", "new notifications")})` : ""}</button>}
+            <button className="account-logout" onClick={() => {setAccountMenu(false);signOut();}}>{t("خروج از حساب", "Sign Out")}</button>
           </div>}
-        </div> : <><button className="btn ghost small" onClick={() => {setAuthMode("login");setAuthOpen(true);}}><LogIn size={16}/> ورود</button><button className="btn primary small" onClick={() => {setAuthMode("signup");setAuthOpen(true);}}><UserPlus size={16}/> ثبت‌نام</button></>}
+        </div> : <><button className="btn ghost small" onClick={() => {setTurnstileToken("");setAuthMode("login");setAuthOpen(true);}}><LogIn size={16}/> {t("ورود", "Sign In")}</button><button className="btn primary small" onClick={() => {setTurnstileToken("");setAuthMode("signup");setAuthOpen(true);}}><UserPlus size={16}/> {t("ثبت‌نام", "Sign Up")}</button></>}
       </div>
     </header>
 
     <section className="hero">
       <div className="hero-glow"></div>
       <div className="hero-content">
-        <div className="eyebrow"><span></span> دنیای پلاگین‌های ماینکرفت</div>
-        <h1>سرورت رو با <em>پلاگین‌های بهتر</em><br/>متفاوت کن.</h1>
-        <p>پلاگین‌های کاربردی ماینکرفت را پیدا کن، رایگان دریافت کن یا محصولات سازندگان را بخر.</p>
-        <div className="hero-actions"><a className="btn primary" href="#shop"><ShoppingBag size={18}/> مشاهده فروشگاه</a><button className="btn outline" onClick={applySeller}>درخواست فروشندگی</button></div>
-        <div className="hero-stats"><div><b>رایگان و پولی</b><small>یک بازار، هزار ایده</small></div><div><b>بررسی پیش از انتشار</b><small>کنترل کیفیت محصولات</small></div><div><b>ویژه Minecraft</b><small>Spigot · Paper · Purpur</small></div></div>
+        <div className="eyebrow"><span></span> {t("دنیای پلاگین‌های ماینکرفت","THE WORLD OF MINECRAFT PLUGINS")}</div>
+        <h1>{t("سرورت رو با پلاگین‌های بهتر متفاوت کن.","Make your server stand out with better plugins.")}</h1>
+        <p>{t("پلاگین‌های کاربردی ماینکرفت را پیدا کن، رایگان دریافت کن یا محصولات سازندگان را بخر.","Discover useful Minecraft plugins, download them for free, or buy products from creators.")}</p>
+        <div className="hero-actions"><a className="btn primary" href="#shop"><ShoppingBag size={18}/>{t("مشاهده فروشگاه","Explore Marketplace")}</a><button className="btn outline" onClick={applySeller}>{t("درخواست فروشندگی","Become a Seller")}</button></div>
+        <div className="hero-stats"><div><b>{t("رایگان و پولی","Free & Paid")}</b><small>{t("یک بازار، هزار ایده","One marketplace, endless ideas")}</small></div><div><b>{t("بررسی پیش از انتشار","Pre-publication Review")}</b><small>{t("کنترل کیفیت محصولات","Product quality control")}</small></div><div><b>{t("ویژه Minecraft","Made for Minecraft")}</b><small>Spigot · Paper · Purpur</small></div></div>
       </div>
       <div className="hero-art"><div className="cube cube-one">RP</div><div className="cube cube-two"><Package size={52}/></div><div className="orbit"></div><div className="hero-tag">PLUGIN MARKETPLACE <b>01</b></div></div>
     </section>
 
-    <section className="trust-strip"><div><ShieldCheck/><span><b>بررسی محصولات</b><small>قبل از انتشار عمومی</small></span></div><div><UploadCloud/><span><b>انتشار سازندگان</b><small>با درخواست و تأیید</small></span></div><div><ShoppingBag/><span><b>کتابخانه پلاگین</b><small>رایگان و پولی</small></span></div></section>
+    <section className="trust-strip"><div><ShieldCheck/><span><b>{t("بررسی محصولات","Product Review")}</b><small>{t("قبل از انتشار عمومی","Before public release")}</small></span></div><div><UploadCloud/><span><b>{t("انتشار سازندگان","Creator Publishing")}</b><small>{t("با درخواست و تأیید","By application and approval")}</small></span></div><div><ShoppingBag/><span><b>{t("کتابخانه پلاگین","Plugin Library")}</b><small>{t("رایگان و پولی","Free & Paid")}</small></span></div></section>
 
     <section className="shop-section" id="shop">
-      <div className="section-heading"><div><div className="eyebrow">EXPLORE MARKETPLACE</div><h2>ویترین پلاگین‌ها</h2><p>محصولات تأییدشده جامعه سازندگان</p></div><div className="searchbox"><Search size={18}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="جست‌وجوی پلاگین..."/></div></div>
-      <div className="filters"><button className={tab==="all"?"active":""} onClick={()=>setTab("all")}>همه</button><button className={tab==="free"?"active":""} onClick={()=>setTab("free")}>رایگان</button><button className={tab==="paid"?"active":""} onClick={()=>setTab("paid")}>پولی</button></div>
-      {!configured ? <div className="empty-state"><ShieldCheck/><h3>محصولی برای نمایش وجود ندارد</h3><p>هنوز پلاگین تأییدشده‌ای در فروشگاه ثبت نشده است.</p></div> :
+      <div className="section-heading"><div><div className="eyebrow">EXPLORE MARKETPLACE</div><h2>{t("ویترین پلاگین‌ها","Plugin Marketplace")}</h2><p>{t("محصولات تأییدشده جامعه سازندگان","Approved products from the creator community")}</p></div><div className="searchbox"><Search size={18}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t("جست‌وجوی پلاگین...","Search plugins...")}/></div></div>
+      <div className="filters"><button className={tab==="all"?"active":""} onClick={()=>setTab("all")}>{t("همه","All")}</button><button className={tab==="free"?"active":""} onClick={()=>setTab("free")}>{t("رایگان","Free")}</button><button className={tab==="paid"?"active":""} onClick={()=>setTab("paid")}>{t("پولی","Paid")}</button></div>
+      {!configured ? <div className="empty-state"><ShieldCheck/><h3>{t("محصولی برای نمایش وجود ندارد","No Products to Display")}</h3><p>{t("هنوز پلاگین تأییدشده‌ای در فروشگاه ثبت نشده است.","No approved plugins have been listed yet.")}</p></div> :
       visibleProducts.length ? <div className="product-grid">{visibleProducts.map(p=><article className="product-card" key={p.id} role="link" tabIndex={0} onClick={() => window.location.href = `/plugin/${p.id}`} onKeyDown={e => { if (e.key === "Enter") window.location.href = `/plugin/${p.id}`; }}>
         <div className="product-icon">{p.icon_url ? <img src={p.icon_url} alt=""/> : <Package size={30}/>}<span>{p.is_free?"FREE":"PREMIUM"}</span></div>
         <div className="product-meta"><span>{p.category}</span><span>{p.platform.join(" / ")}</span></div>
         <h3>{p.name}</h3><p>{p.description}</p>
-        <div className="product-bottom"><div><small>نسخه {p.version}</small><b>{p.is_free?"رایگان":money(p.price)}</b></div><span className="mc-version">MC {p.minecraft_versions.join(", ")}</span></div>
-      </article>)}</div> : <div className="empty-state"><Package/><h3>هنوز محصول تأییدشده‌ای وجود ندارد</h3><p>اولین پلاگین واقعی را صاحب سایت اضافه می‌کند. محصولات نمونه‌ای در این نسخه قرار نداده‌ایم.</p></div>}
+        <div className="product-bottom"><div><small>{t("نسخه ", "Version ")}{p.version}</small><b>{p.is_free ? t("رایگان", "Free") : money(p.price, language)}</b></div><span className="mc-version">MC {p.minecraft_versions.join(", ")}</span></div>
+      </article>)}</div> : <div className="empty-state"><Package/><h3>{t("هنوز محصول تأییدشده‌ای وجود ندارد","No Approved Products Yet")}</h3><p>{t("اولین پلاگین واقعی را صاحب سایت اضافه می‌کند. محصولات نمونه‌ای در این نسخه قرار نداده‌ایم.","The site owner will add the first real plugin. No sample products are included in this release.")}</p></div>}
     </section>
 
-    <section className="sell-section" id="sell"><div><div className="eyebrow">FOR DEVELOPERS</div><h2>پلاگینت رو به جامعه معرفی کن.</h2><p>برای انتشار محصول، درخواست فروشندگی ثبت کن. پس از تأیید، می‌توانی پلاگین رایگان یا پولی ارسال کنی. تمام ارسال‌ها پیش از انتشار بررسی می‌شوند.</p><button className="btn primary" onClick={applySeller}>ثبت درخواست فروشندگی</button></div><div className="sell-steps"><div><b>01</b><span>ثبت درخواست</span></div><div><b>02</b><span>بررسی مدیریت</span></div><div><b>03</b><span>ارسال پلاگین</span></div><div><b>04</b><span>انتشار پس از تأیید</span></div></div></section>
+    <section className="sell-section" id="sell"><div><div className="eyebrow">FOR DEVELOPERS</div><h2>{t("پلاگینت رو به جامعه معرفی کن.","Showcase Your Plugin to the Community.")}</h2><p>{t("برای انتشار محصول، درخواست فروشندگی ثبت کن. پس از تأیید، می‌توانی پلاگین رایگان یا پولی ارسال کنی. تمام ارسال‌ها پیش از انتشار بررسی می‌شوند.","Apply to become a seller. Once approved, you can submit free or paid plugins. All submissions are reviewed before publication.")}</p><button className="btn primary" onClick={applySeller}>{t("ثبت درخواست فروشندگی", "Apply to Become a Seller")}</button></div><div className="sell-steps"><div><b>01</b><span>{t("ثبت درخواست","Apply")}</span></div><div><b>02</b><span>{t("بررسی مدیریت","Admin Review")}</span></div><div><b>03</b><span>{t("ارسال پلاگین","Submit Plugin")}</span></div><div><b>04</b><span>{t("انتشار پس از تأیید","Publish After Approval")}</span></div></div></section>
 
-    <footer><a className="brand" href="#"><span className="brand-mark">RP</span><span>RPCRAFT <b>SHOP</b><small>ساخته‌شده برای جامعه ماینکرفت</small></span></a><span>© {new Date().getFullYear()} RPCRAFT SHOP</span><a href="https://t.me/rpcraft_team" target="_blank" rel="noreferrer">پشتیبانی تلگرام</a></footer>
+    <footer><a className="brand" href="#"><span className="brand-mark">RP</span><span>RPCRAFT <b>SHOP</b><small>{t("ساخته‌شده برای جامعه ماینکرفت","Built for the Minecraft Community")}</small></span></a><span>© {new Date().getFullYear()} RPCRAFT SHOP</span><a href="https://t.me/rpcraft_team" target="_blank" rel="noreferrer">{t("پشتیبانی تلگرام","Telegram Support")}</a></footer>
 
     {notice && <div className="toast" role="status"><CheckCircle2 size={18}/>{notice}<button onClick={()=>setNotice("")}><X size={16}/></button></div>}
 
-    {authOpen && <div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setAuthOpen(false)}><X/></button><div className="eyebrow">YOUR RPCRAFT ACCOUNT</div><h2>{forgotMode==="request"?"بازیابی رمز عبور":forgotMode==="reset"?"تنظیم رمز جدید":emailVerification?"تأیید ایمیل":authMode==="signup"?"ساخت حساب کاربری":"ورود به حساب"}</h2>{!emailVerification && !forgotMode && <div className="auth-switch"><button className={authMode==="signup"?"selected":""} onClick={()=>setAuthMode("signup")}>ثبت‌نام</button><button className={authMode==="login"?"selected":""} onClick={()=>setAuthMode("login")}>ورود</button></div>}<form onSubmit={submitAuth}>
+    {authOpen && <div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setAuthOpen(false)}><X/></button><div className="eyebrow">YOUR RPCRAFT ACCOUNT</div><h2>{forgotMode==="request"?t("بازیابی رمز عبور","Password Recovery"):forgotMode==="reset"?t("تنظیم رمز جدید","Set New Password"):emailVerification?t("تأیید ایمیل","Verify Email"):authMode==="signup"?t("ساخت حساب کاربری","Create Account"):t("ورود به حساب","Sign In")}</h2>{!emailVerification && !forgotMode && <div className="auth-switch"><button className={authMode==="signup"?"selected":""} onClick={()=>{setTurnstileToken("");setAuthMode("signup");}}>{t("ثبت‌نام","Sign Up")}</button><button className={authMode==="login"?"selected":""} onClick={()=>{setTurnstileToken("");setAuthMode("login");}}>{t("ورود","Sign In")}</button></div>}<form onSubmit={submitAuth}>
       {forgotMode ? <>
         {forgotMode === "request" ? <>
-          <label>ایمیل حساب<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label>
+          <label>{t("ایمیل حساب","Account Email")}<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label>
         </> : <>
-          <label>کد شش‌رقمی بازیابی<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={resetCode} onChange={e=>setResetCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="123456"/></label>
-          <label>رمز عبور جدید<input required type="password" minLength={10} maxLength={128} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
+          <label>{t("کد شش‌رقمی بازیابی","6-Digit Recovery Code")}<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={resetCode} onChange={e=>setResetCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="123456"/></label>
+          <label>{t("رمز عبور جدید","New Password")}<input required type="password" minLength={10} maxLength={128} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
         </>}
       </> : emailVerification ? <>
-        <label>کد شش‌رقمی ایمیل<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={verificationCode} onChange={e=>setVerificationCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="123456"/></label>
+        <label>{t("کد شش‌رقمی ایمیل","6-Digit Email Code")}<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={verificationCode} onChange={e=>setVerificationCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="123456"/></label>
       </> : <>
         {authMode==="signup" && <>
-          <label>نام کاربری<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})} minLength={3}/></label>
-          <label>شماره موبایل<input required type="tel" value={auth.phone} onChange={e=>setAuth({...auth,phone:e.target.value})} placeholder="09xxxxxxxxx"/></label>
+          <label>{t("نام کاربری","Username")}<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})} minLength={3}/></label>
+          <label>{t("شماره موبایل","Phone Number")}<input required type="tel" value={auth.phone} onChange={e=>setAuth({...auth,phone:e.target.value})} placeholder="09xxxxxxxxx"/></label>
         </>}
-        {authMode==="signup" ? <label>ایمیل<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label> : <label>نام کاربری<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})}/></label>}
-        <label>رمز عبور<input required type="password" minLength={authMode==="signup"?10:1} maxLength={128} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
-        {authMode==="signup" && <>
-          <div ref={turnstileRef} className="captcha-widget"/>
-          <div className="captcha-note">با ساخت حساب، قوانین و شرایط استفاده از سایت را می‌پذیری.</div>
-        </>}
+        {authMode==="signup" ? <label>{t("ایمیل","Email")}<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label> : <label>{t("نام کاربری","Username")}<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})}/></label>}
+        <label>{t("رمز عبور","Password")}<input required type="password" minLength={authMode==="signup"?10:1} maxLength={128} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
+        <div ref={turnstileRef} className="captcha-widget"/>
+        {authMode==="signup" && <label className="captcha-note"><input type="checkbox" checked={termsAccepted} onChange={e=>setTermsAccepted(e.target.checked)}/> {t("با ساخت حساب، ","By creating an account, ")}<a href="/terms" target="_blank" rel="noreferrer">{t("قوانین و شرایط استفاده از سایت","Terms of Service")}</a>{t(" را می‌پذیرم."," you agree to the website Terms of Service.")}</label>}
       </>}
-      <button className="btn primary full" disabled={busy || !configured || (authMode==="signup" && !emailVerification && !forgotMode && !turnstileToken) || (emailVerification && verificationCode.length!==6) || (forgotMode==="reset" && resetCode.length!==6)}>
-        {busy?"لطفاً صبر کن...":forgotMode==="request"?"ارسال کد بازیابی":forgotMode==="reset"?"تغییر رمز عبور":emailVerification?"تأیید ایمیل":authMode==="signup"?"ایجاد حساب":"ورود"}
+      <button className="btn primary full" disabled={busy || !configured || (!emailVerification && !forgotMode && !turnstileToken) || (authMode==="signup" && !emailVerification && !forgotMode && !termsAccepted) || (emailVerification && verificationCode.length!==6) || (forgotMode==="reset" && resetCode.length!==6)}>
+        {busy?t("لطفاً صبر کن...","Please wait..."):forgotMode==="request"?t("ارسال کد بازیابی","Send Recovery Code"):forgotMode==="reset"?t("تغییر رمز عبور","Change Password"):emailVerification?t("تأیید ایمیل","Verify Email"):authMode==="signup"?t("ایجاد حساب","Create Account"):t("ورود","Sign In")}
       </button>
-      {!emailVerification && !forgotMode && authMode==="login" && <button type="button" className="text-link" onClick={()=>{setForgotMode("request");setAuth({...auth,email:"",password:""});}}>رمز عبور را فراموش کردی؟</button>}
-      {forgotMode && <button type="button" className="text-link" onClick={()=>{setForgotMode(false);setResetCode("");setNotice("");}}>بازگشت به ورود</button>}
+      {!emailVerification && !forgotMode && authMode==="login" && <button type="button" className="text-link" onClick={()=>{setForgotMode("request");setAuth({...auth,email:"",password:""});}}>{t("رمز عبور را فراموش کردی؟","Forgot your password?")}</button>}
+      {forgotMode && <button type="button" className="text-link" onClick={()=>{setForgotMode(false);setResetCode("");setNotice("");}}>{t("بازگشت به ورود","Back to Sign In")}</button>}
     </form></div></div>}
 
     {panel!=="none" && <div className="modal-backdrop" onClick={()=>setPanel("none")}><div className="modal wide" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setPanel("none")}><X/></button>
       {panel==="products" && <>
-        <div className="eyebrow">CREATOR STUDIO</div><h2>محصولات من</h2>
+        <div className="eyebrow">CREATOR STUDIO</div><h2>{t("محصولات من","My Products")}</h2>
         {myProducts.length ? <div className="settings-list">{myProducts.map(product => <div key={product.id}>
-          <b>{product.name} — نسخه {product.version}</b>
-          <span>وضعیت: {product.status === "approved" ? "تأیید و منتشرشده" : product.status === "pending" ? "در انتظار بررسی" : product.status === "rejected" ? "ردشده" : product.status}</span>
+          <b>{product.name} — {t("نسخه ","Version ")}{product.version}</b>
+          <span>{t("وضعیت: ","Status: ")}{product.status === "approved" ? t("تأیید و منتشرشده","Approved & Published") : product.status === "pending" ? t("در انتظار بررسی","Pending Review") : product.status === "rejected" ? t("ردشده","Rejected") : product.status}</span>
           {product.status === "rejected" && <>
-            <p>دلیل رد: {product.rejection_reason || "دلیل مشخصی ثبت نشده است."}</p>
-            <button className="btn primary small" disabled={busy} onClick={() => resubmitProduct(product)}>ارسال مجدد برای بررسی</button>
+            <p>{t("دلیل رد: ","Rejection reason: ")}{product.rejection_reason || t("دلیل مشخصی ثبت نشده است.","No reason provided.")}</p>
+            <button className="btn primary small" disabled={busy} onClick={() => resubmitProduct(product)}>{t("ارسال مجدد برای بررسی","Resubmit for Review")}</button>
           </>}
-        </div>)}</div> : <p className="form-hint">هنوز پلاگینی ثبت نکرده‌ای.</p>}
-        <button className="btn outline" onClick={() => setPanel("none")}>بستن</button>
+        </div>)}</div> : <p className="form-hint">{t("هنوز پلاگینی ثبت نکرده‌ای.","You have not submitted any plugins yet.")}</p>}
+        <button className="btn outline" onClick={() => setPanel("none")}>{t("بستن","Close")}</button>
       </>}
-      {panel==="upload" && <><div className="eyebrow">CREATOR STUDIO</div><h2>ثبت پلاگین جدید</h2>
-      <div className="upload-progress"><div className="upload-progress-track"><div style={{width:`${(uploadStep+1)*33.333}%`}}/></div><div className="upload-steps"><span className={uploadStep>=0?"active":""}>۱. مشخصات</span><span className={uploadStep>=1?"active":""}>۲. نسخه و قیمت</span><span className={uploadStep>=2?"active":""}>۳. فایل پلاگین</span></div></div>
+      {panel==="upload" && <><div className="eyebrow">CREATOR STUDIO</div><h2>{t("ثبت پلاگین جدید","Submit a New Plugin")}</h2>
+      <div className="upload-progress"><div className="upload-progress-track"><div style={{width:`${(uploadStep+1)*33.333}%`}}/></div><div className="upload-steps"><span className={uploadStep>=0?"active":""}>{t("۱. مشخصات","1. Details")}</span><span className={uploadStep>=1?"active":""}>{t("۲. نسخه و قیمت","2. Version & Price")}</span><span className={uploadStep>=2?"active":""}>{t("۳. فایل پلاگین","3. Plugin File")}</span></div></div>
       <form className="form-grid" onSubmit={submitProduct}>
-      {uploadStep===0 && <><label>نام پلاگین<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="نام پلاگین"/></label><label>دسته‌بندی<input required value={form.category} onChange={e=>setForm({...form,category:e.target.value})} placeholder="مثلاً ابزار، اقتصاد، مدیریت"/></label><label className="span-two">توضیحات کامل پلاگین<textarea required rows={5} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="امکانات و ویژگی‌های پلاگین را توضیح بده..."/></label><button type="button" className="btn primary span-two" onClick={()=>{if(!form.name.trim()||!form.category.trim()||!form.description.trim()){setNotice("لطفاً تمام مشخصات این مرحله را تکمیل کن.");return;}setNotice("");setUploadStep(1);}}>مرحله بعدی</button></>}
-      {uploadStep===1 && <><label>نسخه پلاگین<input required value={form.version} onChange={e=>setForm({...form,version:e.target.value})} placeholder="1.0.0"/></label><label>نسخه‌های ماینکرفت<input required value={form.mc} onChange={e=>setForm({...form,mc:e.target.value})} placeholder="1.21.1, 1.21.4"/></label><label className="span-two">پلتفرم‌های پشتیبانی‌شده<input value={form.platform} onChange={e=>setForm({...form,platform:e.target.value})} placeholder="Paper, Spigot, Purpur"/></label><label className="check-label"><input type="checkbox" checked={form.free} onChange={e=>setForm({...form,free:e.target.checked})}/> پلاگین رایگان است</label>{!form.free&&<label>قیمت به تومان<input type="number" min="1000" required value={form.price} onChange={e=>setForm({...form,price:e.target.value})}/></label>}<div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(0)}>مرحله قبل</button><button type="button" className="btn primary" onClick={()=>{if(!form.version.trim()||!form.mc.trim()||(!form.free&&Number(form.price)<1000)){setNotice("اطلاعات نسخه و قیمت را بررسی کن.");return;}setNotice("");setUploadStep(2);}}>مرحله بعدی</button></div></>}
-      {uploadStep===2 && <><div className="span-two upload-file-panel"><UploadCloud size={34}/><b>آیکون اختصاصی پلاگین (اختیاری)</b><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e=>setForm({...form,iconFile:e.target.files?.[0]||null})}/>{form.iconFile&&<small>آیکون: {form.iconFile.name}</small>}<b>فایل اصلی پلاگین را انتخاب کن</b><p>فقط فایل JAR با حداکثر حجم ۱۰۰ مگابایت</p><input type="file" accept=".jar,application/java-archive" required onChange={e=>setForm({...form,file:e.target.files?.[0]||null})}/>{form.file&&<small>فایل انتخاب‌شده: {form.file.name}</small>}</div><div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(1)}>مرحله قبل</button><button type="submit" className="btn primary" disabled={busy||!form.file}>{busy?"در حال ارسال...":"ارسال برای بررسی"}</button></div></>}
+      {uploadStep===0 && <><label>{t("نام پلاگین","Plugin Name")}<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder={t("نام پلاگین","Plugin Name")}/></label><label>{t("دسته‌بندی","Category")}<input required value={form.category} onChange={e=>setForm({...form,category:e.target.value})} placeholder={t("مثلاً ابزار، اقتصاد، مدیریت","e.g. Tools, Economy, Management")}/></label><label className="span-two">{t("توضیحات کامل پلاگین","Full Plugin Description")}<textarea required rows={5} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder={t("امکانات و ویژگی‌های پلاگین را توضیح بده...","Describe the plugin features and functionality...")}/></label><button type="button" className="btn primary span-two" onClick={()=>{if(!form.name.trim()||!form.category.trim()||!form.description.trim()){setNotice(t("لطفاً تمام مشخصات این مرحله را تکمیل کن.","Please complete all fields in this step."));return;}setNotice("");setUploadStep(1);}}>{t("مرحله بعدی","Next Step")}</button></>}
+      {uploadStep===1 && <><label>{t("نسخه پلاگین","Plugin Version")}<input required value={form.version} onChange={e=>setForm({...form,version:e.target.value})} placeholder="1.0.0"/></label><label>{t("نسخه‌های ماینکرفت","Minecraft Versions")}<input required value={form.mc} onChange={e=>setForm({...form,mc:e.target.value})} placeholder="1.21.1, 1.21.4"/></label><label className="span-two">{t("پلتفرم‌های پشتیبانی‌شده","Supported Platforms")}<input value={form.platform} onChange={e=>setForm({...form,platform:e.target.value})} placeholder="Paper, Spigot, Purpur"/></label><label className="check-label"><input type="checkbox" checked={form.free} onChange={e=>setForm({...form,free:e.target.checked})}/> {t("پلاگین رایگان است","This is a free plugin")}</label>{!form.free&&<label>{t("قیمت به تومان","Price in Toman")}<input type="number" min="1000" required value={form.price} onChange={e=>setForm({...form,price:e.target.value})}/></label>}<div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(0)}>{t("مرحله قبل","Previous Step")}</button><button type="button" className="btn primary" onClick={()=>{if(!form.version.trim()||!form.mc.trim()||(!form.free&&Number(form.price)<1000)){setNotice(t("اطلاعات نسخه و قیمت را بررسی کن.","Please check the version and price details."));return;}setNotice("");setUploadStep(2);}}>{t("مرحله بعدی","Next Step")}</button></div></>}
+      {uploadStep===2 && <><div className="span-two upload-file-panel"><UploadCloud size={34}/><b>{t("آیکون اختصاصی پلاگین (اختیاری)","Custom Plugin Icon (Optional)")}</b><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e=>setForm({...form,iconFile:e.target.files?.[0]||null})}/>{form.iconFile&&<small>{t("آیکون: ","Icon: ")}{form.iconFile.name}</small>}<b>{t("فایل اصلی پلاگین را انتخاب کن","Select the Main Plugin File")}</b><p>{t("فقط فایل JAR با حداکثر حجم ۱۰۰ مگابایت","JAR files only, up to 100 MB")}</p><input type="file" accept=".jar,application/java-archive" required onChange={e=>setForm({...form,file:e.target.files?.[0]||null})}/>{form.file&&<small>{t("فایل انتخاب‌شده: ","Selected file: ")}{form.file.name}</small>}</div><div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(1)}>{t("مرحله قبل","Previous Step")}</button><button type="submit" className="btn primary" disabled={busy||!form.file}>{busy?t("در حال ارسال...","Uploading..."):t("ارسال برای بررسی","Submit for Review")}</button></div></>}
       </form></>}
-      {panel==="settings" && <><div className="eyebrow">PRIVATE OWNER AREA</div><h2>تنظیمات مالک سایت</h2><div className="owner-warning"><ShieldCheck/> این بخش فقط برای حساب Owner قابل ویرایش است.</div>{settingsLoading ? <p className="form-hint">در حال دریافت تنظیمات...</p> : <form className="form-grid" onSubmit={e=>{e.preventDefault();saveSiteSettings();}}><label className="span-two">نام فروشگاه<input required maxLength={100} value={siteSettings.site_name} onChange={e=>setSiteSettings({...siteSettings,site_name:e.target.value})}/></label><label className="span-two">توضیحات فروشگاه<textarea rows={3} maxLength={500} value={siteSettings.site_description} onChange={e=>setSiteSettings({...siteSettings,site_description:e.target.value})}/></label><label className="span-two">لینک تلگرام پشتیبانی<input type="url" value={siteSettings.support_telegram} onChange={e=>setSiteSettings({...siteSettings,support_telegram:e.target.value})} placeholder="https://t.me/rpcraft_team"/></label><label className="check-label span-two"><input type="checkbox" checked={siteSettings.maintenance_mode} onChange={e=>setSiteSettings({...siteSettings,maintenance_mode:e.target.checked})}/> فعال‌سازی حالت تعمیرات سایت</label><p className="form-hint span-two">حالت تعمیرات پس از ذخیره فعال می‌شود؛ اعمال محدودیت دسترسی بازدیدکنندگان نیازمند اتصال این تنظیم به لایه دسترسی سایت است.</p><button className="btn primary span-two" type="submit" disabled={busy}>{busy?"در حال ذخیره...":"ذخیره تنظیمات"}</button></form>}</>}
-      {panel==="admin" && <><div className="eyebrow">RPCRAFT CONTROL CENTER</div><h2>{profile?.role==="owner"?"پنل اختصاصی Owner":"پنل مدیریت"}</h2>
-        <h3>اعلان‌ها ({notifications.filter(item => !item.is_read).length} خوانده‌نشده)</h3>
+      {panel==="settings" && <><div className="eyebrow">PRIVATE OWNER AREA</div><h2>{t("تنظیمات مالک سایت","Site Owner Settings")}</h2><div className="owner-warning"><ShieldCheck/> {t("این بخش فقط برای حساب Owner قابل ویرایش است.","Only the Owner account can edit this section.")}</div>{settingsLoading ? <p className="form-hint">{t("در حال دریافت تنظیمات...","Loading settings...")}</p> : <form className="form-grid" onSubmit={e=>{e.preventDefault();saveSiteSettings();}}><label className="span-two">{t("نام فروشگاه","Store Name")}<input required maxLength={100} value={siteSettings.site_name} onChange={e=>setSiteSettings({...siteSettings,site_name:e.target.value})}/></label><label className="span-two">{t("توضیحات فروشگاه","Store Description")}<textarea rows={3} maxLength={500} value={siteSettings.site_description} onChange={e=>setSiteSettings({...siteSettings,site_description:e.target.value})}/></label><label className="span-two">{t("لینک تلگرام پشتیبانی","Support Telegram Link")}<input type="url" value={siteSettings.support_telegram} onChange={e=>setSiteSettings({...siteSettings,support_telegram:e.target.value})} placeholder="https://t.me/rpcraft_team"/></label><label className="check-label span-two"><input type="checkbox" checked={siteSettings.maintenance_mode} onChange={e=>setSiteSettings({...siteSettings,maintenance_mode:e.target.checked})}/> {t("فعال‌سازی حالت تعمیرات سایت","Enable Maintenance Mode")}</label><p className="form-hint span-two">{t("حالت تعمیرات پس از ذخیره فعال می‌شود؛ اعمال محدودیت دسترسی بازدیدکنندگان نیازمند اتصال این تنظیم به لایه دسترسی سایت است.","Maintenance mode is enabled after saving. Restricting visitor access requires connecting this setting to the site access layer.")}</p><button className="btn primary span-two" type="submit" disabled={busy}>{busy?t("در حال ذخیره...","Saving..."):t("ذخیره تنظیمات","Save Settings")}</button></form>}</>}
+      {panel==="admin" && <><div className="eyebrow">RPCRAFT CONTROL CENTER</div><h2>{profile?.role==="owner"?t("پنل اختصاصی Owner","Owner Control Panel"):t("پنل مدیریت","Admin Panel")}</h2>
+        <h3>{t("اعلان‌ها (","Notifications (")}{notifications.filter(item => !item.is_read).length} {t("خوانده‌نشده","unread")})</h3>
         {notifications.length ? <div className="settings-list">{notifications.map(item=><div key={item.id}>
           <b>{item.title}</b><span>{item.message}</span><small>{item.created_at}</small>
-          {!item.is_read && <button className="btn outline small" onClick={()=>markNotificationRead(item.id)}>علامت‌گذاری به‌عنوان خوانده‌شده</button>}
-          {item.target_type === "password_reset" && <span>شناسه درخواست بازیابی: {item.target_id}</span>}
-        </div>)}</div> : <p className="form-hint">اعلانی وجود ندارد.</p>}
+          {!item.is_read && <button className="btn outline small" onClick={()=>markNotificationRead(item.id)}>{t("علامت‌گذاری به‌عنوان خوانده‌شده","Mark as Read")}</button>}
+          {item.target_type === "password_reset" && <span>{t("شناسه درخواست بازیابی: ","Password Reset Request ID: ")}{item.target_id}</span>}
+        </div>)}</div> : <p className="form-hint">{t("اعلانی وجود ندارد.","No notifications.")}</p>}
         {(profile?.role==="owner" || (profile?.role==="admin" && myPermissions.can_manage_users)) && <>
-          <h3>درخواست‌های بازیابی رمز عبور ({resetRequests.length})</h3>
+          <h3>{t("درخواست‌های بازیابی رمز عبور (","Password Reset Requests (")}{resetRequests.length})</h3>
           {resetRequests.length ? <div className="settings-list">{resetRequests.map(item=><div key={item.id}>
-            <b>{item.username} — {item.email}</b><span>تاریخ درخواست: {item.created_at}</span>
-            <button className="btn primary small" disabled={busy} onClick={()=>issueResetCode(item.id)}>ساخت کد و نمایش برای ارسال ایمیل</button>
-          </div>)}</div> : <p className="form-hint">درخواست بازیابی در انتظاری وجود ندارد.</p>}
+            <b>{item.username} — {item.email}</b><span>{t("تاریخ درخواست: ","Request Date: ")}{item.created_at}</span>
+            <button className="btn primary small" disabled={busy} onClick={()=>issueResetCode(item.id)}>{t("ساخت کد و نمایش برای ارسال ایمیل","Generate Code for Email")}</button>
+          </div>)}</div> : <p className="form-hint">{t("درخواست بازیابی در انتظاری وجود ندارد.","No pending password reset requests.")}</p>}
         </>}
-        {profile?.role==="owner" ? <><div className="owner-warning"><ShieldCheck/> مدیریت حساب‌ها و سطح دسترسی مدیران فقط در اختیار Owner است.</div><h3>مدیران فعال ({adminUsers.length})</h3>
-          {adminUsers.length ? <div className="settings-list">{adminUsers.map(admin=><div key={admin.id}><b>{admin.username}</b><span>شناسه: {admin.id}</span><button className="btn outline small" onClick={()=>loadAdminPermissions(admin.id)}>تنظیم مجوزها</button><button className="btn outline small" disabled={busy} onClick={()=>demoteAdmin(admin.id)}>لغو دسترسی Admin</button></div>)}</div> : <p className="form-hint">هنوز مدیری اضافه نشده است.</p>}
-          {selectedAdmin && <div className="settings-list"><h3>مجوزهای مدیر انتخاب‌شده</h3>
-            <label><input type="checkbox" checked={adminPermissions.can_review_products} onChange={e=>setAdminPermissions({...adminPermissions,can_review_products:e.target.checked})}/> بررسی و تأیید پلاگین‌ها</label>
-            <label><input type="checkbox" checked={adminPermissions.can_review_sellers} onChange={e=>setAdminPermissions({...adminPermissions,can_review_sellers:e.target.checked})}/> بررسی درخواست فروشندگی</label>
-            <label><input type="checkbox" checked={adminPermissions.can_handle_reports} onChange={e=>setAdminPermissions({...adminPermissions,can_handle_reports:e.target.checked})}/> رسیدگی به گزارش‌ها</label>
-            <label><input type="checkbox" checked={adminPermissions.can_manage_users} onChange={e=>setAdminPermissions({...adminPermissions,can_manage_users:e.target.checked})}/> مدیریت کاربران</label>
-            <label><input type="checkbox" checked={adminPermissions.can_handle_tickets} onChange={e=>setAdminPermissions({...adminPermissions,can_handle_tickets:e.target.checked})}/> رسیدگی به تیکت‌های پشتیبانی</label>
-            <button className="btn primary small" disabled={busy} onClick={saveAdminPermissions}>ذخیره مجوزها</button>
+        {profile?.role==="owner" ? <><div className="owner-warning"><ShieldCheck/> {t("مدیریت حساب‌ها و سطح دسترسی مدیران فقط در اختیار Owner است.","Only the Owner can manage accounts and administrator permissions.")}</div><h3>{t("مدیران فعال (","Active Admins (")}{adminUsers.length})</h3>
+          {adminUsers.length ? <div className="settings-list">{adminUsers.map(admin=><div key={admin.id}><b>{admin.username}</b><span>{t("شناسه: ","ID: ")}{admin.id}</span><button className="btn outline small" onClick={()=>loadAdminPermissions(admin.id)}>{t("تنظیم مجوزها","Manage Permissions")}</button><button className="btn outline small" disabled={busy} onClick={()=>demoteAdmin(admin.id)}>{t("لغو دسترسی Admin","Remove Admin Access")}</button></div>)}</div> : <p className="form-hint">{t("هنوز مدیری اضافه نشده است.","No administrators have been added yet.")}</p>}
+          {selectedAdmin && <div className="settings-list"><h3>{t("مجوزهای مدیر انتخاب‌شده","Selected Admin Permissions")}</h3>
+            <label><input type="checkbox" checked={adminPermissions.can_review_products} onChange={e=>setAdminPermissions({...adminPermissions,can_review_products:e.target.checked})}/> {t("بررسی و تأیید پلاگین‌ها","Review and Approve Plugins")}</label>
+            <label><input type="checkbox" checked={adminPermissions.can_review_sellers} onChange={e=>setAdminPermissions({...adminPermissions,can_review_sellers:e.target.checked})}/> {t("بررسی درخواست فروشندگی","Review Seller Applications")}</label>
+            <label><input type="checkbox" checked={adminPermissions.can_handle_reports} onChange={e=>setAdminPermissions({...adminPermissions,can_handle_reports:e.target.checked})}/> {t("رسیدگی به گزارش‌ها","Handle Reports")}</label>
+            <label><input type="checkbox" checked={adminPermissions.can_manage_users} onChange={e=>setAdminPermissions({...adminPermissions,can_manage_users:e.target.checked})}/> {t("مدیریت کاربران","Manage Users")}</label>
+            <label><input type="checkbox" checked={adminPermissions.can_handle_tickets} onChange={e=>setAdminPermissions({...adminPermissions,can_handle_tickets:e.target.checked})}/> {t("رسیدگی به تیکت‌های پشتیبانی","Handle Support Tickets")}</label>
+            <button className="btn primary small" disabled={busy} onClick={saveAdminPermissions}>{t("ذخیره مجوزها","Save Permissions")}</button>
           </div>}
-          <h3>کاربران عادی ({ordinaryUsers.length})</h3>
-          {ordinaryUsers.length ? <div className="settings-list">{ordinaryUsers.map(user=><div key={user.id}><b>{user.username}</b><span>شناسه: {user.id}</span><button className="btn primary small" disabled={busy} onClick={()=>promoteAdmin(user.id)}>ارتقا به Admin</button></div>)}</div> : <p className="form-hint">کاربر عادی برای نمایش وجود ندارد.</p>}
+          <h3>{t("کاربران عادی (","Regular Users (")}{ordinaryUsers.length})</h3>
+          {ordinaryUsers.length ? <div className="settings-list">{ordinaryUsers.map(user=><div key={user.id}><b>{user.username}</b><span>{t("شناسه: ","ID: ")}{user.id}</span><button className="btn primary small" disabled={busy} onClick={()=>promoteAdmin(user.id)}>{t("ارتقا به Admin","Promote to Admin")}</button></div>)}</div> : <p className="form-hint">{t("کاربر عادی برای نمایش وجود ندارد.","No regular users to display.")}</p>}
         </> : null}
         {(profile?.role==="owner" || profile?.role==="admin") && <>
-          <h3>محصولات در انتظار بررسی ({pendingProducts.length})</h3>
+          <h3>{t("محصولات در انتظار بررسی (","Products Awaiting Review (")}{pendingProducts.length})</h3>
           {pendingProducts.length ? <div className="settings-list">{pendingProducts.map(product=><div key={product.id}>
-            <b>{product.name} — نسخه {product.version}</b>
+            <b>{product.name} — {t("نسخه ","Version ")}{product.version}</b>
             <span>{product.description}</span>
-            <span>پلتفرم: {product.platform.join(" / ")} | سازنده: {product.author_id}</span>
+            <span>{t("پلتفرم: ","Platform: ")}{product.platform.join(" / ")} | {t("سازنده: ","Creator: ")}{product.author_id}</span>
             <div className="top-actions">
-              <button className="btn primary small" disabled={busy} onClick={()=>moderate(product.id,"approved")}>تأیید و انتشار</button>
-              <button className="btn outline small" disabled={busy} onClick={()=>moderate(product.id,"rejected")}>رد محصول</button>
+              <button className="btn primary small" disabled={busy} onClick={()=>moderate(product.id,"approved")}>{t("تأیید و انتشار","Approve & Publish")}</button>
+              <button className="btn outline small" disabled={busy} onClick={()=>moderate(product.id,"rejected")}>{t("رد محصول","Reject Product")}</button>
             </div>
-          </div>)}</div> : <p className="form-hint">محصولی در انتظار بررسی نیست یا دسترسی بررسی محصولات را نداری.</p>}
+          </div>)}</div> : <p className="form-hint">{t("محصولی در انتظار بررسی نیست یا دسترسی ","No products are awaiting review, or you do not have permission for ")}{t("بررسی محصولات","Product Review")}{t(" را نداری."," permission is required.")}</p>}
         </>}
         {(profile?.role==="owner" || myPermissions.can_review_sellers) && <>
-          <h3>درخواست‌های فروشندگی ({sellerApplications.length})</h3>
+          <h3>{t("درخواست‌های فروشندگی (","Seller Applications (")}{sellerApplications.length})</h3>
           {sellerApplications.length ? <div className="settings-list">{sellerApplications.map(app=><div key={app.id}>
-            <b>درخواست فروشندگی</b><span>شناسه کاربر: {app.user_id}</span>
+            <b>{t("درخواست فروشندگی","Seller Application")}</b><span>{t("شناسه کاربر: ","User ID: ")}{app.user_id}</span>
             <div className="top-actions">
-              <button className="btn primary small" disabled={busy} onClick={()=>reviewSellerApplication(app.id,app.user_id,true)}>تأیید</button>
-              <button className="btn outline small" disabled={busy} onClick={()=>reviewSellerApplication(app.id,app.user_id,false)}>رد درخواست</button>
+              <button className="btn primary small" disabled={busy} onClick={()=>reviewSellerApplication(app.id,app.user_id,true)}>{t("تأیید","Approve")}</button>
+              <button className="btn outline small" disabled={busy} onClick={()=>reviewSellerApplication(app.id,app.user_id,false)}>{t("رد درخواست","Reject Application")}</button>
             </div>
-          </div>)}</div> : <p className="form-hint">درخواست فروشندگی در انتظاری وجود ندارد.</p>}
+          </div>)}</div> : <p className="form-hint">{t("درخواست فروشندگی در انتظاری وجود ندارد.","No pending seller applications.")}</p>}
         </>}
         {(profile?.role==="owner" || myPermissions.can_handle_reports) && <>
-          <h3>گزارش‌های باز ({reports.length})</h3>
+          <h3>{t("گزارش‌های باز (","Open Reports (")}{reports.length})</h3>
           {reports.length ? <div className="settings-list">{reports.map(report=><div key={report.id}>
-            <b>گزارش #{report.id}</b>
-            <span>محصول: {report.product_id || "نامشخص"}</span>
+            <b>{t("گزارش #","Report #")}{report.id}</b>
+            <span>{t("محصول: ","Product: ")}{report.product_id || t("نامشخص","Unknown")}</span>
             <p>{report.reason}</p>
             <div className="top-actions">
-              <button className="btn primary small" disabled={busy} onClick={()=>updateReportStatus(report.id,"resolved")}>حل‌شده</button>
-              <button className="btn outline small" disabled={busy} onClick={()=>updateReportStatus(report.id,"rejected")}>رد گزارش</button>
+              <button className="btn primary small" disabled={busy} onClick={()=>updateReportStatus(report.id,"resolved")}>{t("حل‌شده","Resolved")}</button>
+              <button className="btn outline small" disabled={busy} onClick={()=>updateReportStatus(report.id,"rejected")}>{t("رد گزارش","Reject Report")}</button>
             </div>
-          </div>)}</div> : <p className="form-hint">گزارش بازی وجود ندارد.</p>}
+          </div>)}</div> : <p className="form-hint">{t("گزارش بازی وجود ندارد.","No open reports.")}</p>}
         </>}
-        <button className="btn outline" onClick={()=>setPanel("none")}>بستن</button></>}
+        <button className="btn outline" onClick={()=>setPanel("none")}>{t("بستن","Close")}</button></>}
     </div></div>}
   </main>;
 }

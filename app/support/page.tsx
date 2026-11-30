@@ -46,6 +46,22 @@ async function api(url: string, options: RequestInit = {}) {
 }
 
 export default function SupportPage() {
+  const [language, setLanguage] = useState<"fa" | "en">("fa");
+  const t = (fa: string, en: string) => language === "fa" ? fa : en;
+  useEffect(() => {
+    const saved = localStorage.getItem("rpcraft-language");
+    if (saved === "fa" || saved === "en") { setLanguage(saved); document.cookie = `rpcraft-language=${saved}; path=/; max-age=31536000; samesite=lax`; }
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === "fa" ? "rtl" : "ltr";
+  }, [language]);
+  const statusLabel = (status: Ticket["status"]) => ({
+    open: t("جدید", "New"),
+    in_progress: t("در حال بررسی", "In Progress"),
+    waiting_user: t("منتظر پاسخ کاربر", "Waiting for User"),
+    closed: t("بسته‌شده", "Closed")
+  })[status];
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selected, setSelected] = useState<Ticket | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -82,7 +98,7 @@ export default function SupportPage() {
 
   useEffect(() => {
     api("/api/auth/me").then(data => {
-      if (!data.user) throw new Error("برای استفاده از پشتیبانی وارد حساب شو.");
+      if (!data.user) throw new Error(t("برای استفاده از پشتیبانی وارد حساب شو.","Please sign in to use support."));
       setUser(data.user);
     }).catch(error => setNotice(error.message));
   }, []);
@@ -102,7 +118,7 @@ export default function SupportPage() {
       });
       setSubject("");
       setNewMessage("");
-      setNotice("تیکت با موفقیت ثبت شد.");
+      setNotice(t("تیکت با موفقیت ثبت شد.","Ticket created successfully."));
       await loadTickets();
       const created = await api(`/api/tickets/${data.ticketId}`);
       setSelected(created.ticket);
@@ -126,7 +142,7 @@ export default function SupportPage() {
       setReply("");
       await openTicket(selected);
       await loadTickets();
-      setNotice("پاسخ ارسال شد.");
+      setNotice(t("پاسخ ارسال شد.","Reply sent."));
     } catch (error: any) {
       setNotice(error.message);
     } finally {
@@ -144,7 +160,7 @@ export default function SupportPage() {
       });
       await openTicket(selected);
       await loadTickets();
-      setNotice("وضعیت تیکت تغییر کرد.");
+      setNotice(t("وضعیت تیکت تغییر کرد.","Ticket status updated."));
     } catch (error: any) {
       setNotice(error.message);
     } finally {
@@ -153,57 +169,60 @@ export default function SupportPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#0c0916] text-white px-4 py-8 md:px-8">
+    <main dir={language === "fa" ? "rtl" : "ltr"} className="min-h-screen bg-[#0c0916] text-white px-4 py-8 md:px-8">
       <div className="mx-auto max-w-6xl">
         <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <Link href="/" className="text-sm text-purple-300 hover:text-white">← بازگشت به فروشگاه</Link>
-            <h1 className="mt-3 text-3xl font-bold">مرکز پشتیبانی RPCRAFT</h1>
-            <p className="mt-2 text-sm text-gray-400">درخواست‌ها و گفتگوهای پشتیبانی حساب تو</p>
+            <Link href="/" className="text-sm text-purple-300 hover:text-white">← {t("بازگشت به فروشگاه","Back to Store")}</Link>
+            <h1 className="mt-3 text-3xl font-bold">{t("مرکز پشتیبانی RPCRAFT","RPCRAFT Support Center")}</h1>
+            <p className="mt-2 text-sm text-gray-400">{t("درخواست‌ها و گفتگوهای پشتیبانی حساب تو","Your support requests and conversations")}</p>
           </div>
-          {staff && <span className="rounded-full border border-purple-400/40 px-4 py-2 text-sm text-purple-200">پنل رسیدگی پشتیبانی</span>}
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => { const next = language === "fa" ? "en" : "fa"; setLanguage(next); localStorage.setItem("rpcraft-language", next); document.cookie = `rpcraft-language=${next}; path=/; max-age=31536000; samesite=lax`; }} className="rounded-lg border border-purple-400/40 px-3 py-2 text-sm text-purple-200 hover:bg-purple-500/10">{language === "fa" ? "English" : "فارسی"}</button>
+            {staff && <span className="rounded-full border border-purple-400/40 px-4 py-2 text-sm text-purple-200">{t("پنل رسیدگی پشتیبانی","Support Staff Panel")}</span>}
+          </div>
         </header>
 
         {notice && <div role="status" className="mb-5 rounded-xl border border-purple-400/30 bg-purple-500/10 p-4 text-sm">{notice}</div>}
 
-        {!user && <div className="rounded-2xl border border-white/10 bg-white/5 p-6">برای استفاده از پشتیبانی ابتدا وارد حساب شو.</div>}
+        {!user && <div className="rounded-2xl border border-white/10 bg-white/5 p-6">{t("برای استفاده از پشتیبانی ابتدا وارد حساب شو.","Please sign in to access support.")}</div>}
 
         {user && (
           <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
             <aside className="space-y-5">
               {(!staff || !selected) && (
                 <form onSubmit={createTicket} className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-                  <h2 className="text-lg font-bold">ثبت تیکت جدید</h2>
-                  <input required minLength={3} maxLength={120} value={subject} onChange={e => setSubject(e.target.value)} placeholder="موضوع درخواست" className="w-full rounded-xl border border-white/10 bg-black/30 p-3 text-sm outline-none focus:border-purple-400" />
+                  <h2 className="text-lg font-bold">{t("ثبت تیکت جدید","Create a New Ticket")}</h2>
+                  <input required minLength={3} maxLength={120} value={subject} onChange={e => setSubject(e.target.value)} placeholder={t("موضوع درخواست","Ticket Subject")} className="w-full rounded-xl border border-white/10 bg-black/30 p-3 text-sm outline-none focus:border-purple-400" />
                   <select value={category} onChange={e => setCategory(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#171225] p-3 text-sm">
-                    <option value="general">پشتیبانی عمومی</option>
-                    <option value="account">حساب کاربری</option>
-                    <option value="product">محصول و پلاگین</option>
-                    <option value="seller">فروشندگی</option>
-                    <option value="technical">مشکل فنی</option>
+                    <option value="general">{t("پشتیبانی عمومی","General Support")}</option>
+                    <option value="account">{t("حساب کاربری","Account")}</option>
+                    <option value="product">{t("محصول و پلاگین","Products & Plugins")}</option>
+                    <option value="seller">{t("فروشندگی","Seller Support")}</option>
+                    <option value="technical">{t("مشکل فنی","Technical Issue")}</option>
                   </select>
-                  <textarea required minLength={5} maxLength={5000} rows={4} value={newMessage} onChange={e => setNewMessage(e.target.value)} placeholder="توضیحات درخواست..." className="w-full rounded-xl border border-white/10 bg-black/30 p-3 text-sm outline-none focus:border-purple-400" />
-                  <button disabled={busy} className="w-full rounded-xl bg-purple-600 p-3 font-bold hover:bg-purple-500 disabled:opacity-50">ثبت درخواست</button>
+                  <textarea required minLength={5} maxLength={5000} rows={4} value={newMessage} onChange={e => setNewMessage(e.target.value)} placeholder={t("توضیحات درخواست...","Describe your request...")} className="w-full rounded-xl border border-white/10 bg-black/30 p-3 text-sm outline-none focus:border-purple-400" />
+                  <button disabled={busy} className="w-full rounded-xl bg-purple-600 p-3 font-bold hover:bg-purple-500 disabled:opacity-50">{t("ثبت درخواست","Submit Ticket")}</button>
                 </form>
               )}
 
               <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
                 <div className="mb-4 flex items-center justify-between gap-2">
-                  <h2 className="font-bold">{staff ? "همه درخواست‌ها" : "تیکت‌های من"}</h2>
+                  <h2 className="font-bold">{staff ? t("همه درخواست‌ها","All Tickets") : t("تیکت‌های من","My Tickets")}</h2>
                   {staff && <select value={filter} onChange={e => setFilter(e.target.value)} className="rounded-lg bg-[#171225] p-2 text-xs">
-                    <option value="open">جدید</option>
-                    <option value="in_progress">در حال بررسی</option>
-                    <option value="waiting_user">منتظر کاربر</option>
-                    <option value="closed">بسته‌شده</option>
+                    <option value="open">{t("جدید","New")}</option>
+                    <option value="in_progress">{t("در حال بررسی","In Progress")}</option>
+                    <option value="waiting_user">{t("منتظر کاربر","Waiting for User")}</option>
+                    <option value="closed">{t("بسته‌شده","Closed")}</option>
                   </select>}
                 </div>
                 <div className="space-y-2">
-                  {tickets.length === 0 && <p className="py-5 text-center text-sm text-gray-500">تیکتی وجود ندارد.</p>}
+                  {tickets.length === 0 && <p className="py-5 text-center text-sm text-gray-500">{t("تیکتی وجود ندارد.","No tickets found.")}</p>}
                   {tickets.map(ticket => (
                     <button key={ticket.id} onClick={() => openTicket(ticket)} className={`w-full rounded-xl border p-3 text-right transition ${selected?.id === ticket.id ? "border-purple-400 bg-purple-500/10" : "border-white/10 bg-black/20 hover:border-white/30"}`}>
                       <span className="block font-semibold">{ticket.subject}</span>
                       {staff && <span className="mt-1 block text-xs text-purple-300">{ticket.username}</span>}
-                      <span className="mt-2 block text-xs text-gray-400">{statusLabels[ticket.status]}</span>
+                      <span className="mt-2 block text-xs text-gray-400">{statusLabel(ticket.status)}</span>
                       {ticket.last_message && <span className="mt-2 block truncate text-xs text-gray-500">{ticket.last_message}</span>}
                     </button>
                   ))}
@@ -215,21 +234,21 @@ export default function SupportPage() {
               {!selected ? (
                 <div className="flex min-h-[480px] flex-col items-center justify-center text-center text-gray-400">
                   <div className="mb-4 text-5xl">✉</div>
-                  <h2 className="text-xl font-bold text-white">گفتگوی پشتیبانی</h2>
-                  <p className="mt-2 text-sm">برای مشاهده پیام‌ها، یک تیکت را انتخاب کن.</p>
+                  <h2 className="text-xl font-bold text-white">{t("گفتگوی پشتیبانی","Support Conversation")}</h2>
+                  <p className="mt-2 text-sm">{t("برای مشاهده پیام‌ها، یک تیکت را انتخاب کن.","Select a ticket to view its messages.")}</p>
                 </div>
               ) : (
                 <>
                   <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
                     <div>
                       <h2 className="text-xl font-bold">{selected.subject}</h2>
-                      <p className="mt-1 text-xs text-gray-400">{selected.username || user.username} · {statusLabels[selected.status]}</p>
+                      <p className="mt-1 text-xs text-gray-400">{selected.username || user.username} · {statusLabel(selected.status)}</p>
                     </div>
                     {staff && <select value={selected.status} onChange={e => changeStatus(e.target.value as Ticket["status"])} className="rounded-xl border border-white/10 bg-[#171225] p-2 text-sm">
-                      <option value="open">جدید</option>
-                      <option value="in_progress">در حال بررسی</option>
-                      <option value="waiting_user">منتظر پاسخ کاربر</option>
-                      <option value="closed">بسته‌شده</option>
+                      <option value="open">{t("جدید","New")}</option>
+                      <option value="in_progress">{t("در حال بررسی","In Progress")}</option>
+                      <option value="waiting_user">{t("منتظر پاسخ کاربر","Waiting for User")}</option>
+                      <option value="closed">{t("بسته‌شده","Closed")}</option>
                     </select>}
                   </div>
 
@@ -237,8 +256,8 @@ export default function SupportPage() {
                     {messages.map(message => (
                       <article key={message.id} className={`max-w-[90%] rounded-2xl p-4 ${message.is_staff ? "ml-auto bg-purple-500/15" : "mr-auto bg-white/[0.07]"}`}>
                         <div className="mb-2 flex items-center justify-between gap-4 text-xs text-gray-400">
-                          <span>{message.username} {message.is_staff ? "· پشتیبانی" : ""}</span>
-                          <time>{new Date(message.created_at.replace(" ", "T") + "Z").toLocaleString("fa-IR")}</time>
+                          <span>{message.username} {message.is_staff ? language === "fa" ? "· پشتیبانی" : "· Support" : ""}</span>
+                          <time>{new Date(message.created_at.replace(" ", "T") + "Z").toLocaleString(language === "fa" ? "fa-IR" : "en-US")}</time>
                         </div>
                         <p className="whitespace-pre-wrap break-words text-sm leading-7">{message.message}</p>
                       </article>
@@ -247,12 +266,12 @@ export default function SupportPage() {
 
                   {selected.status !== "closed" ? (
                     <form onSubmit={sendReply} className="mt-5 flex flex-col gap-3 border-t border-white/10 pt-4">
-                      <textarea required maxLength={5000} rows={3} value={reply} onChange={e => setReply(e.target.value)} placeholder="پیام خود را بنویس..." className="w-full rounded-xl border border-white/10 bg-black/30 p-3 text-sm outline-none focus:border-purple-400" />
+                      <textarea required maxLength={5000} rows={3} value={reply} onChange={e => setReply(e.target.value)} placeholder={t("پیام خود را بنویس...","Write your message...")} className="w-full rounded-xl border border-white/10 bg-black/30 p-3 text-sm outline-none focus:border-purple-400" />
                       <div className="flex justify-end">
-                        <button disabled={busy || !reply.trim()} className="rounded-xl bg-purple-600 px-6 py-3 text-sm font-bold hover:bg-purple-500 disabled:opacity-50">ارسال پاسخ</button>
+                        <button disabled={busy || !reply.trim()} className="rounded-xl bg-purple-600 px-6 py-3 text-sm font-bold hover:bg-purple-500 disabled:opacity-50">{t("ارسال پاسخ","Send Reply")}</button>
                       </div>
                     </form>
-                  ) : <p className="mt-5 border-t border-white/10 pt-4 text-center text-sm text-gray-500">این تیکت بسته شده است.</p>}
+                  ) : <p className="mt-5 border-t border-white/10 pt-4 text-center text-sm text-gray-500">{t("این تیکت بسته شده است.","This ticket is closed.")}</p>}
                 </>
               )}
             </section>

@@ -126,3 +126,60 @@ body::after {
     scroll-behavior: auto !important;
   }
 }
+
+/* Registration security controls */
+.captcha-note {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 10px !important;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff05;
+  cursor: pointer;
+}
+.captcha-note input[type="checkbox"] {
+  width: 18px !important;
+  height: 18px;
+  flex: 0 0 18px;
+  accent-color: var(--purple);
+  cursor: pointer;
+}
+.captcha-note a {
+  color: var(--orange);
+  text-decoration: underline;
+}
+.captcha-widget {
+  min-height: 65px;
+  display: flex;
+  justify-content: center;
+}
+
+/* Language switcher */
+.language-toggle {
+  min-width: 38px;
+  height: 36px;
+  padding: 0 9px;
+  border: 1px solid #8b5cf655;
+  border-radius: 10px;
+  background: #8b5cf618;
+  color: #d9c7ff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .5px;
+  cursor: pointer;
+  transition: .2s;
+}
+.language-toggle:hover {
+  background: #8b5cf633;
+  border-color: #a982ff;
+}
+@media(max-width:520px) {
+  .language-toggle {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 7px;
+    font-size: 10px;
+  }
+}

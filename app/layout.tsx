@@ -7,8 +7,8 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "RPCRAFT SHOP | بازار پلاگین ماینکرفت",
-  description: "بازار تخصصی پلاگین‌های رایگان و پولی ماینکرفت",
+  title: "RPCRAFT SHOP | Minecraft Plugin Marketplace",
+  description: "Discover, publish, and download free and premium Minecraft plugins.",
   verification: { google: "GMaQOTqS6qe-zTQVgaWU7P9oGuufLhMY0WQzELCnBFY" },
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000")
 };
@@ -44,16 +44,18 @@ async function isMaintenanceForVisitor() {
 export default async function RootLayout({
   children
 }: Readonly<{ children: React.ReactNode }>) {
+  const cookieStore = await cookies();
+  const language = cookieStore.get("rpcraft-language")?.value === "en" ? "en" : "fa";
   const maintenance = await isMaintenanceForVisitor();
 
   return (
-    <html lang="fa" dir="rtl">
+    <html lang={language} dir={language === "fa" ? "rtl" : "ltr"}>
       <body>
         {maintenance ? (
           <main className="min-h-screen flex items-center justify-center px-6 text-center">
             <section className="max-w-xl">
-              <h1 className="text-3xl font-bold mb-4">فروشگاه در حال به‌روزرسانی است</h1>
-              <p>در حال انجام تغییرات و بهبودهای فنی هستیم. لطفاً کمی بعد دوباره مراجعه کنید.</p>
+              <h1 className="text-3xl font-bold mb-4">{language === "fa" ? "فروشگاه در حال به‌روزرسانی است" : "We’ll Be Back Soon"}</h1>
+              <p>{language === "fa" ? "در حال انجام تغییرات و بهبودهای فنی هستیم. لطفاً کمی بعد دوباره مراجعه کنید." : "We’re making improvements to the store. Please check back soon."}</p>
               <p className="mt-4 text-sm opacity-70">RPCRAFT SHOP</p>
             </section>
           </main>

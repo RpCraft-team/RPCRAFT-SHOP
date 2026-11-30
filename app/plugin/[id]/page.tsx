@@ -13,13 +13,29 @@ type Product = {
 };
 type Version = { id: string; version: string; changelog: string; created_at: string };
 
-const money = (n: number) => new Intl.NumberFormat("fa-IR").format(n) + " تومان";
+const money = (n: number, fa: boolean) =>
+  new Intl.NumberFormat(fa ? "fa-IR" : "en-US").format(n) + (fa ? " تومان" : " Toman");
 
 export default function PluginDetails() {
   const params = useParams();
   const id = String(params.id);
+  const [language, setLanguage] = useState<"fa" | "en">("fa");
+  const fa = language === "fa";
+  const t = (f: string, e: string) => fa ? f : e;
+
+  useEffect(() => {
+    const saved = localStorage.getItem("rpcraft-language");
+    if (saved === "fa" || saved === "en") { setLanguage(saved); document.cookie = `rpcraft-language=${saved}; path=/; max-age=31536000; samesite=lax`; }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = fa ? "rtl" : "ltr";
+    localStorage.setItem("rpcraft-language", language);
+    document.cookie = `rpcraft-language=${language}; path=/; max-age=31536000; samesite=lax`;
+  }, [language, fa]);
   const [product, setProduct] = useState<Product | null>(null);
-  const [author, setAuthor] = useState("سازنده");
+  const [author, setAuthor] = useState("Creator");
   const [authorUsername, setAuthorUsername] = useState("");
   const [userId, setUserId] = useState("");
   const [isOwner, setIsOwner] = useState(false);
@@ -64,7 +80,7 @@ export default function PluginDetails() {
         setEditCategory(item.category || "");
         setEditPrice(String(item.price || 0));
         setEditFree(item.is_free);
-        setAuthor(item.author_username || "سازنده");
+        setAuthor(item.author_username || "Creator");
         setAuthorUsername(item.author_username || "");
         setUserId(result.userId || "");
         setIsOwner(Boolean(result.isOwner));
@@ -75,7 +91,7 @@ export default function PluginDetails() {
         setVersions((result.versions || []) as Version[]);
       } catch {
         if (active) {
-          setNotice("پلاگین موردنظر پیدا نشد یا دریافت اطلاعات آن ناموفق بود.");
+          setNotice("PLUGIN_LOAD_ERROR");
         }
       } finally {
         if (active) setLoading(false);
@@ -97,7 +113,7 @@ export default function PluginDetails() {
       });
       const result: any = await response.json();
       if (!response.ok || !result.downloadUrl) {
-        setNotice(result.error || "ساخت لینک دانلود ناموفق بود. لطفاً دوباره تلاش کن.");
+        setNotice(result.error || t("ساخت لینک دانلود ناموفق بود. لطفاً دوباره تلاش کن.", "Could not create the download link. Please try again."));
         return;
       }
       setProduct(current => current ? {
@@ -106,7 +122,7 @@ export default function PluginDetails() {
       } : current);
       window.location.assign(result.downloadUrl);
     } catch {
-      setNotice("ارتباط با سرور برای آماده‌سازی دانلود ناموفق بود.");
+      setNotice(t("ارتباط با سرور برای آماده‌سازی دانلود ناموفق بود.", "Could not connect to the server to prepare the download."));
     } finally {
       setBusy(false);
     }
@@ -115,7 +131,7 @@ export default function PluginDetails() {
   async function toggleSocial(table: "plugin_likes" | "saved_plugins", active: boolean, setter: (v: boolean) => void) {
     if (!product) return;
     if (!userId) {
-      setNotice("برای استفاده از این قابلیت ابتدا وارد حساب کاربری شو.");
+      setNotice(t("برای استفاده از این قابلیت ابتدا وارد حساب کاربری شو.", "Please sign in to use this feature."));
       return;
     }
     setBusy(true);
@@ -127,13 +143,13 @@ export default function PluginDetails() {
       });
       const result: any = await response.json();
       if (!response.ok) {
-        setNotice(result.error || "عملیات انجام نشد.");
+        setNotice(result.error || t("عملیات انجام نشد.", "The operation could not be completed."));
       } else {
         setter(!active);
         if (table === "plugin_likes") setLikeCount(result.likes ?? likeCount + (active ? -1 : 1));
       }
     } catch {
-      setNotice("ارتباط با سرور ناموفق بود.");
+      setNotice(t("ارتباط با سرور ناموفق بود.", "Server connection failed."));
     } finally {
       setBusy(false);
     }
@@ -142,7 +158,7 @@ export default function PluginDetails() {
   async function toggleFollow() {
     if (!product) return;
     if (!userId) {
-      setNotice("برای دنبال‌کردن سازنده ابتدا وارد حساب کاربری شو.");
+      setNotice(t("برای دنبال‌کردن سازنده ابتدا وارد حساب کاربری شو.", "Please sign in to follow this creator."));
       return;
     }
     if (isOwner || !authorUsername) return;
@@ -153,10 +169,10 @@ export default function PluginDetails() {
         credentials: "same-origin"
       });
       const result: any = await response.json();
-      if (!response.ok) setNotice(result.error || "عملیات دنبال‌کردن انجام نشد.");
+      if (!response.ok) setNotice(result.error || t("عملیات دنبال‌کردن انجام نشد.", "Could not follow this creator."));
       else setFollowing(!following);
     } catch {
-      setNotice("ارتباط با سرور ناموفق بود.");
+      setNotice(t("ارتباط با سرور ناموفق بود.", "Server connection failed."));
     } finally {
       setBusy(false);
     }
@@ -183,7 +199,7 @@ export default function PluginDetails() {
       });
       const result: any = await response.json();
       if (!response.ok) {
-        setNotice(result.error || "ذخیره تغییرات ناموفق بود.");
+        setNotice(result.error || t("ذخیره تغییرات ناموفق بود.", "Could not save changes."));
         return;
       }
       setProduct({
@@ -196,10 +212,10 @@ export default function PluginDetails() {
       });
       setEditOpen(false);
       setNotice(result.status === "pending"
-        ? "تغییرات ثبت شد و برای بررسی مدیر ارسال شد."
-        : "اطلاعات پلاگین با موفقیت به‌روزرسانی شد.");
+        ? t("تغییرات ثبت شد و برای بررسی مدیر ارسال شد.", "Changes submitted for administrator review.")
+        : t("اطلاعات پلاگین با موفقیت به‌روزرسانی شد.", "Plugin details updated successfully."));
     } catch {
-      setNotice("ارتباط با سرور برای ذخیره تغییرات ناموفق بود.");
+      setNotice(t("ارتباط با سرور برای ذخیره تغییرات ناموفق بود.", "Could not connect to the server to save changes."));
     } finally {
       setBusy(false);
     }
@@ -207,11 +223,11 @@ export default function PluginDetails() {
 
   async function publishVersion() {
     if (!product || !isOwner || !newVersion.trim() || !versionFile) {
-      setNotice("نسخه جدید و فایل JAR را وارد کن.");
+      setNotice(t("نسخه جدید و فایل JAR را وارد کن.", "Enter the new version and select its JAR file."));
       return;
     }
     if (!versionFile.name.toLowerCase().endsWith(".jar") || versionFile.size > 100 * 1024 * 1024) {
-      setNotice("فایل باید JAR و حداکثر ۱۰۰ مگابایت باشد.");
+      setNotice(t("فایل باید JAR و حداکثر ۱۰۰ مگابایت باشد.", "The file must be a JAR and no larger than 100 MB."));
       return;
     }
 
@@ -230,7 +246,7 @@ export default function PluginDetails() {
       });
       const uploadResult: any = await uploadResponse.json();
       if (!uploadResponse.ok || !uploadResult.fileKey) {
-        setNotice(uploadResult.error || "آپلود فایل نسخه جدید ناموفق بود.");
+        setNotice(uploadResult.error || t("آپلود فایل نسخه جدید ناموفق بود.", "Failed to upload the new version file."));
         return;
       }
 
@@ -246,12 +262,12 @@ export default function PluginDetails() {
       });
       const result: any = await response.json();
       if (!response.ok) {
-        setNotice(result.error || "ثبت نسخه انجام نشد.");
+        setNotice(result.error || t("ثبت نسخه انجام نشد.", "Could not publish the version."));
         return;
       }
 
       setProduct({ ...product, version: newVersion.trim() });
-      setNotice("نسخه جدید با موفقیت منتشر شد.");
+      setNotice(t("نسخه جدید با موفقیت منتشر شد.", "New version published successfully."));
       setVersionOpen(false);
       setNewVersion("");
       setChangelog("");
@@ -266,86 +282,86 @@ export default function PluginDetails() {
         setVersions((history.versions || []) as Version[]);
       }
     } catch {
-      setNotice("ارتباط با سرور برای انتشار نسخه ناموفق بود.");
+      setNotice(t("ارتباط با سرور برای انتشار نسخه ناموفق بود.", "Could not connect to the server to publish the version."));
     } finally {
       setBusy(false);
     }
   }
 
-  if (loading) return <main className="plugin-details"><p>در حال دریافت اطلاعات پلاگین...</p></main>;
-  if (!product) return <main className="plugin-details"><Link href="/" className="btn outline"><ArrowRight size={18}/> بازگشت به فروشگاه</Link><div className="empty-state"><Package/><h2>پلاگین پیدا نشد</h2><p>{notice}</p></div></main>;
+  if (loading) return <main dir={fa ? "rtl" : "ltr"} className="plugin-details"><p>{t("در حال دریافت اطلاعات پلاگین...", "Loading plugin details...")}</p></main>;
+  if (!product) return <main dir={fa ? "rtl" : "ltr"} className="plugin-details"><div className="flex justify-between items-center gap-3"><Link href="/" className="btn outline"><ArrowRight size={18}/> {t("بازگشت به فروشگاه", "Back to Store")}</Link><button className="language-toggle" onClick={() => setLanguage(fa ? "en" : "fa")}>{fa ? "EN" : "FA"}</button></div><div className="empty-state"><Package/><h2>{t("پلاگین پیدا نشد", "Plugin Not Found")}</h2><p>{notice === "PLUGIN_LOAD_ERROR" ? t("پلاگین موردنظر پیدا نشد یا دریافت اطلاعات آن ناموفق بود.", "The requested plugin could not be found or its details could not be loaded.") : notice}</p></div></main>;
 
   return (
-    <main className="plugin-details">
-      <Link href="/" className="btn outline"><ArrowRight size={18}/> بازگشت به فروشگاه</Link>
+    <main dir={fa ? "rtl" : "ltr"} className="plugin-details">
+      <div className="flex justify-between items-center gap-3"><Link href="/" className="btn outline"><ArrowRight size={18}/> {t("بازگشت به فروشگاه", "Back to Store")}</Link><button className="language-toggle" onClick={() => setLanguage(fa ? "en" : "fa")}>{fa ? "EN" : "FA"}</button></div>
       <section className="plugin-detail-card">
         <div className="plugin-detail-heading">
           <div className="plugin-detail-icon">{product.icon_url ? <img src={product.icon_url} alt={product.name}/> : <Package size={48}/>}</div>
           <div>
             <span className="plugin-detail-category">{product.category}</span>
             <h1>{product.name}</h1>
-            <p>ساخته‌شده توسط <Link href={authorUsername ? `/profile/${encodeURIComponent(authorUsername)}` : "/"}><strong>{author}</strong></Link></p>
+            <p>{t("ساخته‌شده توسط", "Created by")} <Link href={authorUsername ? `/profile/${encodeURIComponent(authorUsername)}` : "/"}><strong>{author}</strong></Link></p>
           </div>
         </div>
 
         <div className="plugin-detail-info">
-          <div><small>نسخه پلاگین</small><b>{product.version}</b></div>
-          <div><small>قیمت</small><b>{product.is_free ? "رایگان" : money(product.price)}</b></div>
-          <div><small>نوع انتشار</small><b>{product.is_free ? "FREE" : "PREMIUM"}</b></div>
-          <div><small>تعداد دانلود</small><b>{(product.download_count || 0).toLocaleString("fa-IR")}</b></div>
+          <div><small>{t("نسخه پلاگین", "Plugin Version")}</small><b>{product.version}</b></div>
+          <div><small>{t("قیمت", "Price")}</small><b>{product.is_free ? t("رایگان", "Free") : money(product.price, fa)}</b></div>
+          <div><small>{t("نوع انتشار", "Listing Type")}</small><b>{product.is_free ? "FREE" : "PREMIUM"}</b></div>
+          <div><small>{t("تعداد دانلود", "Downloads")}</small><b>{new Intl.NumberFormat(fa ? "fa-IR" : "en-US").format(product.download_count || 0)}</b></div>
         </div>
 
         <div className="plugin-social-actions">
-          <button className={liked ? "social-action active" : "social-action"} onClick={() => toggleSocial("plugin_likes", liked, setLiked)} disabled={busy}><Heart size={17} fill={liked ? "currentColor" : "none"}/> پسندیدن <b>{likeCount.toLocaleString("fa-IR")}</b></button>
-          <button className={saved ? "social-action active" : "social-action"} onClick={() => toggleSocial("saved_plugins", saved, setSaved)} disabled={busy}><Bookmark size={17} fill={saved ? "currentColor" : "none"}/>{saved ? "ذخیره‌شده" : "ذخیره پلاگین"}</button>
-          {!isOwner && <button className={following ? "social-action active" : "social-action"} onClick={toggleFollow} disabled={busy}><UserPlus size={17}/>{following ? "دنبال می‌کنی" : "دنبال‌کردن سازنده"}</button>}
+          <button className={liked ? "social-action active" : "social-action"} onClick={() => toggleSocial("plugin_likes", liked, setLiked)} disabled={busy}><Heart size={17} fill={liked ? "currentColor" : "none"}/> {t("پسندیدن", "Like")} <b>{new Intl.NumberFormat(fa ? "fa-IR" : "en-US").format(likeCount)}</b></button>
+          <button className={saved ? "social-action active" : "social-action"} onClick={() => toggleSocial("saved_plugins", saved, setSaved)} disabled={busy}><Bookmark size={17} fill={saved ? "currentColor" : "none"}/>{saved ? t("ذخیره‌شده", "Saved") : t("ذخیره پلاگین", "Save Plugin")}</button>
+          {!isOwner && <button className={following ? "social-action active" : "social-action"} onClick={toggleFollow} disabled={busy}><UserPlus size={17}/>{following ? t("دنبال می‌کنی", "Following") : t("دنبال‌کردن سازنده", "Follow Creator")}</button>}
         </div>
 
         {isOwner && <div className="owner-tools">
-          <div><Settings size={18}/><strong>مدیریت پلاگین شما</strong></div>
-          <button className="btn outline small" onClick={() => setEditOpen(!editOpen)}><Settings size={15}/> ویرایش اطلاعات</button>
-          <button className="btn primary small" onClick={() => setVersionOpen(!versionOpen)}><UploadCloud size={15}/> انتشار نسخه جدید</button>
+          <div><Settings size={18}/><strong>{t("مدیریت پلاگین شما", "Manage Your Plugin")}</strong></div>
+          <button className="btn outline small" onClick={() => setEditOpen(!editOpen)}><Settings size={15}/> {t("ویرایش اطلاعات", "Edit Details")}</button>
+          <button className="btn primary small" onClick={() => setVersionOpen(!versionOpen)}><UploadCloud size={15}/> {t("انتشار نسخه جدید", "Publish New Version")}</button>
         </div>}
 
         {editOpen && isOwner && <section className="plugin-owner-panel">
-          <h2>ویرایش اطلاعات پلاگین</h2>
-          <label>نام پلاگین<input value={editName} onChange={e => setEditName(e.target.value)} /></label>
-          <label>دسته‌بندی<input value={editCategory} onChange={e => setEditCategory(e.target.value)} /></label>
-          <label>توضیحات<textarea value={editDescription} onChange={e => setEditDescription(e.target.value)} rows={5}/></label>
-          <label className="owner-check"><input type="checkbox" checked={editFree} onChange={e => setEditFree(e.target.checked)}/> این پلاگین رایگان است</label>
-          {!editFree && <label>قیمت به تومان<input type="number" min="0" value={editPrice} onChange={e => setEditPrice(e.target.value)}/></label>}
-          <button className="btn primary" onClick={saveProductChanges} disabled={busy}><Save size={16}/> ذخیره تغییرات</button>
+          <h2>{t("ویرایش اطلاعات پلاگین", "Edit Plugin Details")}</h2>
+          <label>{t("نام پلاگین", "Plugin Name")}<input value={editName} onChange={e => setEditName(e.target.value)} /></label>
+          <label>{t("دسته‌بندی", "Category")}<input value={editCategory} onChange={e => setEditCategory(e.target.value)} /></label>
+          <label>{t("توضیحات", "Description")}<textarea value={editDescription} onChange={e => setEditDescription(e.target.value)} rows={5}/></label>
+          <label className="owner-check"><input type="checkbox" checked={editFree} onChange={e => setEditFree(e.target.checked)}/> {t("این پلاگین رایگان است", "This plugin is free")}</label>
+          {!editFree && <label>{t("قیمت به تومان", "Price in Toman")}<input type="number" min="0" value={editPrice} onChange={e => setEditPrice(e.target.value)}/></label>}
+          <button className="btn primary" onClick={saveProductChanges} disabled={busy}><Save size={16}/> {t("ذخیره تغییرات", "Save Changes")}</button>
         </section>}
 
         {versionOpen && isOwner && <section className="plugin-owner-panel">
-          <h2>انتشار نسخه جدید</h2>
-          <label>شماره نسخه<input value={newVersion} onChange={e => setNewVersion(e.target.value)} placeholder="مثلاً 2.1.0"/></label>
-          <label>تغییرات این نسخه<textarea value={changelog} onChange={e => setChangelog(e.target.value)} rows={4} placeholder="ویژگی‌های جدید و رفع مشکلات..."/></label>
-          <label>فایل JAR نسخه جدید<input type="file" accept=".jar" onChange={e => setVersionFile(e.target.files?.[0] || null)}/></label>
-          <button className="btn primary" onClick={publishVersion} disabled={busy}><UploadCloud size={16}/> انتشار نسخه</button>
+          <h2>{t("انتشار نسخه جدید", "Publish New Version")}</h2>
+          <label>{t("شماره نسخه", "Version Number")}<input value={newVersion} onChange={e => setNewVersion(e.target.value)} placeholder={t("مثلاً 2.1.0", "e.g. 2.1.0")}/></label>
+          <label>{t("تغییرات این نسخه", "Version Changelog")}<textarea value={changelog} onChange={e => setChangelog(e.target.value)} rows={4} placeholder={t("ویژگی‌های جدید و رفع مشکلات...", "New features and bug fixes...")}/></label>
+          <label>{t("فایل JAR نسخه جدید", "New Version JAR File")}<input type="file" accept=".jar" onChange={e => setVersionFile(e.target.files?.[0] || null)}/></label>
+          <button className="btn primary" onClick={publishVersion} disabled={busy}><UploadCloud size={16}/> {t("انتشار نسخه", "Publish Version")}</button>
         </section>}
 
         <div className="plugin-detail-section">
-          <h2>توضیحات پلاگین</h2>
+          <h2>{t("توضیحات پلاگین", "Plugin Description")}</h2>
           <p className="plugin-full-description">{product.description}</p>
         </div>
         <div className="plugin-detail-section">
-          <h2>نسخه‌های سازگار Minecraft</h2>
+          <h2>{t("نسخه‌های سازگار Minecraft", "Compatible Minecraft Versions")}</h2>
           <div className="plugin-tags">{(product.minecraft_versions || []).map(v => <span key={v}>{v}</span>)}</div>
         </div>
         <div className="plugin-detail-section">
-          <h2>پلتفرم‌های پشتیبانی‌شده</h2>
+          <h2>{t("پلتفرم‌های پشتیبانی‌شده", "Supported Platforms")}</h2>
           <div className="plugin-tags">{(product.platform || []).map(v => <span key={v}>{v}</span>)}</div>
         </div>
 
         <div className="plugin-detail-section">
-          <h2>تاریخچه نسخه‌ها</h2>
-          {versions.length ? <div className="plugin-version-list">{versions.map(v => <article key={v.id}><div><b>نسخه {v.version}</b><small>{new Date(v.created_at).toLocaleDateString("fa-IR")}</small></div><p>{v.changelog || "بدون توضیحات تغییرات"}</p></article>)}</div> : <p className="plugin-muted">هنوز تاریخچه نسخه‌ای ثبت نشده است.</p>}
+          <h2>{t("تاریخچه نسخه‌ها", "Version History")}</h2>
+          {versions.length ? <div className="plugin-version-list">{versions.map(v => <article key={v.id}><div><b>{t("نسخه", "Version")} {v.version}</b><small>{new Date(v.created_at).toLocaleDateString(fa ? "fa-IR" : "en-US")}</small></div><p>{v.changelog || t("بدون توضیحات تغییرات", "No changelog provided")}</p></article>)}</div> : <p className="plugin-muted">{t("هنوز تاریخچه نسخه‌ای ثبت نشده است.", "No version history available yet.")}</p>}
         </div>
 
         <div className="plugin-detail-download">
-          {product.is_free ? <button className="btn primary" onClick={downloadPlugin} disabled={busy}><Download size={18}/>{busy ? "در حال آماده‌سازی..." : "دانلود رایگان پلاگین"}</button> : <button className="btn primary" disabled>خرید این پلاگین به‌زودی فعال می‌شود</button>}
-          <span><ShieldCheck size={16}/> فایل‌ها از فضای امن فروشگاه ارائه می‌شوند.</span>
+          {product.is_free ? <button className="btn primary" onClick={downloadPlugin} disabled={busy}><Download size={18}/>{busy ? t("در حال آماده‌سازی...", "Preparing...") : t("دانلود رایگان پلاگین", "Download Free Plugin")}</button> : <button className="btn primary" disabled>{t("خرید این پلاگین به‌زودی فعال می‌شود", "Purchasing this plugin will be available soon")}</button>}
+          <span><ShieldCheck size={16}/> {t("فایل‌ها از فضای امن فروشگاه ارائه می‌شوند.", "Files are delivered through the marketplace secure storage.")}</span>
         </div>
         {notice && <p className="plugin-detail-notice">{notice}</p>}
       </section>

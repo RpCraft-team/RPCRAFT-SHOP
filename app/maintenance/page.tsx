@@ -1,6 +1,26 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
 export default function MaintenancePage() {
+  const [language, setLanguage] = useState<"fa" | "en">("fa");
+
+  useEffect(() => {
+    const saved = localStorage.getItem("rpcraft-language");
+    if (saved === "fa" || saved === "en") { setLanguage(saved); document.cookie = `rpcraft-language=${saved}; path=/; max-age=31536000; samesite=lax`; }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === "fa" ? "rtl" : "ltr";
+    localStorage.setItem("rpcraft-language", language);
+    document.cookie = `rpcraft-language=${language}; path=/; max-age=31536000; samesite=lax`;
+  }, [language]);
+
+  const fa = language === "fa";
+
   return (
-    <main dir="rtl" style={{
+    <main dir={fa ? "rtl" : "ltr"} style={{
       minHeight: "100vh",
       display: "flex",
       alignItems: "center",
@@ -25,12 +45,21 @@ export default function MaintenancePage() {
         <p style={{ color: "#c4a7ff", letterSpacing: 3, fontWeight: 800 }}>
           RPCRAFT SHOP
         </p>
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 18 }}>
+          <button
+            onClick={() => setLanguage(fa ? "en" : "fa")}
+            className="language-toggle"
+          >
+            {fa ? "EN" : "FA"}
+          </button>
+        </div>
         <h1 style={{ fontSize: "clamp(30px,7vw,54px)", margin: "18px 0", fontWeight: 900 }}>
-          در حال به‌روزرسانی هستیم!
+          {fa ? "در حال به‌روزرسانی هستیم!" : "We're Updating!"}
         </h1>
         <p style={{ color: "#c4bdcf", lineHeight: 2, fontSize: 17 }}>
-          فروشگاه RPCRAFT SHOP موقتاً برای انجام به‌روزرسانی و بهبود خدمات در دسترس نیست.
-          به‌زودی با امکانات بهتر برمی‌گردیم.
+          {fa
+            ? "فروشگاه RPCRAFT SHOP موقتاً برای انجام به‌روزرسانی و بهبود خدمات در دسترس نیست. به‌زودی با امکانات بهتر برمی‌گردیم."
+            : "RPCRAFT SHOP is temporarily unavailable while we perform updates and improve our services. We'll be back soon with an improved experience."}
         </p>
         <div style={{
           marginTop: 32,
@@ -40,7 +69,7 @@ export default function MaintenancePage() {
           color: "#e9d5ff",
           background: "#ffffff08"
         }}>
-          ممنون از صبر و همراهی شما ❤️
+          {fa ? "ممنون از صبر و همراهی شما ❤️" : "Thank you for your patience and support ❤️"}
         </div>
         <p style={{ color: "#81778f", fontSize: 12, marginTop: 35 }}>
           © RPCRAFT SHOP — All rights reserved.
