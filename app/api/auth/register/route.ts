@@ -3,7 +3,6 @@ import { getShopEnv } from "@/lib/cloudflare/env";
 import { checkRateLimit } from "@/lib/cloudflare/rate-limit";
 import { createSecurityCode, hashPassword, hashToken } from "@/lib/cloudflare/crypto";
 import { sendSecurityCode } from "@/lib/cloudflare/email";
-import { verifyTurnstile } from "@/lib/cloudflare/turnstile";
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,7 +15,6 @@ export async function POST(request: NextRequest) {
     const email = String(body.email ?? "").trim().toLowerCase();
     const phone = String(body.phone ?? "").trim();
     const password = String(body.password ?? "");
-    const turnstileToken = String(body.turnstileToken ?? "");
 
     if (
       username.length < 3 || username.length > 24 ||
@@ -34,16 +32,6 @@ export async function POST(request: NextRequest) {
 
     if (!rate.allowed) {
       return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 });
-    }
-
-    const validHuman = await verifyTurnstile(
-      env,
-      turnstileToken,
-      request.headers.get("CF-Connecting-IP") ?? undefined
-    );
-
-    if (!validHuman) {
-      return NextResponse.json({ error: "Human verification failed. Please try again." }, { status: 400 });
     }
 
     const existing = await env.DB.prepare(`

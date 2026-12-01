@@ -467,7 +467,6 @@ export default function Home() {
         setNotice(t("ایمیل با موفقیت تأیید شد. اکنون وارد حساب شو.", "Email verified successfully. You can now sign in."));
       } else if (authMode === "signup") {
         if (!termsAccepted) throw new Error(t("لطفاً ابتدا قوانین و شرایط استفاده را بپذیر.", "Please accept the Terms of Service first."));
-        if (!turnstileToken) throw new Error(t("لطفاً تأیید امنیتی را کامل کن.", "Please complete the security verification."));
         const phone = auth.phone.trim().replace(/[\s()-]/g, "");
         const normalizedPhone = /^09\d{9}$/.test(phone) ? `+98${phone.slice(1)}` : phone;
         const data = await api("/api/auth/register", {
@@ -477,16 +476,14 @@ export default function Home() {
             email:auth.email.trim().toLowerCase(),
             phone:normalizedPhone,
             password:auth.password,
-            turnstileToken
           })
         });
         setEmailVerification(true);
         setNotice(data.message || t("کد تأیید به ایمیلت ارسال شد.", "A verification code has been sent to your email."));
       } else {
-        if (!turnstileToken) throw new Error(t("لطفاً تأیید امنیتی را کامل کن.", "Please complete the security verification."));
         const data = await api("/api/auth/login", {
           method:"POST",
-          body:JSON.stringify({username:auth.username.trim(),password:auth.password,turnstileToken})
+          body:JSON.stringify({username:auth.username.trim(),password:auth.password})
         });
         const me = await api("/api/auth/me");
         setSession({user:me.user || data.user});
@@ -665,10 +662,9 @@ export default function Home() {
         </>}
         {authMode==="signup" ? <label>{t("ایمیل","Email")}<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label> : <label>{t("نام کاربری","Username")}<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})}/></label>}
         <label>{t("رمز عبور","Password")}<input required type="password" minLength={authMode==="signup"?10:1} maxLength={128} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
-        <div ref={turnstileRef} className="captcha-widget"/>
         {authMode==="signup" && <label className="captcha-note"><input type="checkbox" checked={termsAccepted} onChange={e=>setTermsAccepted(e.target.checked)}/> {t("با ساخت حساب، ","By creating an account, ")}<a href="/terms" target="_blank" rel="noreferrer">{t("قوانین و شرایط استفاده از سایت","Terms of Service")}</a>{t(" را می‌پذیرم."," you agree to the website Terms of Service.")}</label>}
       </>}
-      <button className="btn primary full" disabled={busy || !configured || (!emailVerification && !forgotMode && !turnstileToken) || (authMode==="signup" && !emailVerification && !forgotMode && !termsAccepted) || (emailVerification && verificationCode.length!==6) || (forgotMode==="reset" && resetCode.length!==6)}>
+      <button className="btn primary full" disabled={busy || !configured || (authMode==="signup" && !emailVerification && !forgotMode && !termsAccepted) || (emailVerification && verificationCode.length!==6) || (forgotMode==="reset" && resetCode.length!==6)}>
         {busy?t("لطفاً صبر کن...","Please wait..."):forgotMode==="request"?t("ارسال کد بازیابی","Send Recovery Code"):forgotMode==="reset"?t("تغییر رمز عبور","Change Password"):emailVerification?t("تأیید ایمیل","Verify Email"):authMode==="signup"?t("ایجاد حساب","Create Account"):t("ورود","Sign In")}
       </button>
       {!emailVerification && !forgotMode && authMode==="login" && <button type="button" className="text-link" onClick={()=>{setForgotMode("request");setAuth({...auth,email:"",password:""});}}>{t("رمز عبور را فراموش کردی؟","Forgot your password?")}</button>}
