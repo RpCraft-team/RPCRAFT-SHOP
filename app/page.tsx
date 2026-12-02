@@ -12,6 +12,18 @@ type Profile = { id: string; username: string; role: "owner" | "admin" | "seller
 
 const money = (n: number, language: "fa" | "en") => new Intl.NumberFormat(language === "fa" ? "fa-IR" : "en-US").format(n) + (language === "fa" ? " تومان" : " Toman");
 
+function getPasswordStrength(password: string): number {
+  if (!password) return 0;
+  let score = Math.min(password.length * 5, 40);
+  if (/[a-z]/.test(password)) score += 15;
+  if (/[A-Z]/.test(password)) score += 15;
+  if (/\d/.test(password)) score += 15;
+  if (/@/.test(password)) score += 15;
+  if (password.length >= 16) score += 10;
+  return Math.min(score, 100);
+}
+
+
 export default function Home() {
   const [language, setLanguage] = useState<"fa" | "en">("fa");
   const t = (fa: string, en: string) => language === "fa" ? fa : en;
@@ -651,17 +663,18 @@ export default function Home() {
           <label>{t("ایمیل حساب","Account Email")}<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label>
         </> : <>
           <label>{t("کد شش‌رقمی بازیابی","6-Digit Recovery Code")}<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={resetCode} onChange={e=>setResetCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="123456"/></label>
-          <label>{t("رمز عبور جدید","New Password")}<input required type="password" minLength={10} maxLength={128} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
+          <label>{t("رمز عبور جدید","New Password")}<input required type="password" minLength={8} maxLength={128} pattern="[A-Za-z0-9@]{8,128}" value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
         </>}
       </> : emailVerification ? <>
         <label>{t("کد شش‌رقمی ایمیل","6-Digit Email Code")}<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={verificationCode} onChange={e=>setVerificationCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="123456"/></label>
       </> : <>
         {authMode==="signup" && <>
-          <label>{t("نام کاربری","Username")}<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})} minLength={3}/></label>
+          <label>{t("نام کاربری","Username")}<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})} minLength={3} maxLength={24} pattern="[A-Za-z0-9]{3,24}" autoCapitalize="none" autoCorrect="off"/>{auth.username && (!/^[A-Za-z0-9]{3,24}$/.test(auth.username) || auth.username.toLowerCase()==="rpcraft") && <small className="form-hint">{auth.username.toLowerCase()==="rpcraft" ? t("این نام کاربری رزرو شده است.","This username is reserved.") : t("فقط حروف انگلیسی و اعداد، بین ۳ تا ۲۴ کاراکتر مجاز است.","Use 3–24 English letters and numbers only.")}</small>}</label>
           <label>{t("شماره موبایل","Phone Number")}<input required type="tel" value={auth.phone} onChange={e=>setAuth({...auth,phone:e.target.value})} placeholder="09xxxxxxxxx"/></label>
         </>}
         {authMode==="signup" ? <label>{t("ایمیل","Email")}<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label> : <label>{t("نام کاربری","Username")}<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})}/></label>}
-        <label>{t("رمز عبور","Password")}<input required type="password" minLength={authMode==="signup"?10:1} maxLength={128} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
+        <label>{t("رمز عبور","Password")}<input required type="password" minLength={authMode==="signup"?8:1} maxLength={128} pattern={authMode==="signup" ? "[A-Za-z0-9@]{8,128}" : undefined} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
+        {authMode==="signup" && <div className="password-strength"><div className="flex justify-between"><small>{t("قدرت رمز عبور","Password Strength")}</small><small>{getPasswordStrength(auth.password)}/100</small></div><div style={{height:6,background:"rgba(255,255,255,.12)",borderRadius:99,overflow:"hidden",marginTop:6}}><div style={{height:"100%",width:`${getPasswordStrength(auth.password)}%`,background:getPasswordStrength(auth.password)<40?"#ef4444":getPasswordStrength(auth.password)<75?"#eab308":"#22c55e",transition:"width .2s"}}/></div><small className="form-hint">{t("فقط حروف انگلیسی، اعداد و @ مجاز هستند؛ حداقل ۸ کاراکتر.","Only English letters, numbers, and @ are allowed; at least 8 characters.")}</small></div>}
         {authMode==="signup" && <label className="captcha-note"><input type="checkbox" checked={termsAccepted} onChange={e=>setTermsAccepted(e.target.checked)}/> {t("با ساخت حساب، ","By creating an account, ")}<a href="/terms" target="_blank" rel="noreferrer">{t("قوانین و شرایط استفاده از سایت","Terms of Service")}</a>{t(" را می‌پذیرم."," you agree to the website Terms of Service.")}</label>}
       </>}
       <button className="btn primary full" disabled={busy || !configured || (authMode==="signup" && !emailVerification && !forgotMode && !termsAccepted) || (emailVerification && verificationCode.length!==6) || (forgotMode==="reset" && resetCode.length!==6)}>

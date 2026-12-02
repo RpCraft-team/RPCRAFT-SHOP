@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
     const password = String(body.password ?? "");
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ||
-        !/^\d{6}$/.test(code) || password.length < 10 || password.length > 128) {
+        !/^\d{6}$/.test(code) || password.length < 8 || password.length > 128 || !/^[a-zA-Z0-9@]+$/.test(password)) {
       return NextResponse.json({ error: "Invalid reset details." }, { status: 400 });
     }
 
