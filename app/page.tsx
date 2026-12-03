@@ -84,6 +84,7 @@ export default function Home() {
   const [premiumPurchaseOpen, setPremiumPurchaseOpen] = useState(false);
   const [auth, setAuth] = useState({ username: "", email: "", phone: "", password: "" });
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [ownerSetupToken, setOwnerSetupToken] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
   const [emailVerification, setEmailVerification] = useState(false);
@@ -534,6 +535,8 @@ export default function Home() {
             email:auth.email.trim().toLowerCase(),
             phone:normalizedPhone,
             password:auth.password,
+            turnstileToken,
+            ownerSetupToken: auth.username.trim().toLowerCase() === "rpcraft" ? ownerSetupToken : undefined,
           })
         });
         setEmailVerification(true);
@@ -720,7 +723,8 @@ export default function Home() {
         <label>{t("کد شش‌رقمی ایمیل","6-Digit Email Code")}<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={verificationCode} onChange={e=>setVerificationCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="123456"/></label>
       </> : <>
         {authMode==="signup" && <>
-          <label>{t("نام کاربری","Username")}<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})} minLength={3} maxLength={24} pattern="[A-Za-z0-9]{3,24}" autoCapitalize="none" autoCorrect="off"/>{auth.username && (!/^[A-Za-z0-9]{3,24}$/.test(auth.username) || auth.username.toLowerCase()==="rpcraft") && <small className="form-hint">{auth.username.toLowerCase()==="rpcraft" ? t("این نام کاربری رزرو شده است.","This username is reserved.") : t("فقط حروف انگلیسی و اعداد، بین ۳ تا ۲۴ کاراکتر مجاز است.","Use 3–24 English letters and numbers only.")}</small>}</label>
+          <label>{t("نام کاربری","Username")}<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})} minLength={3} maxLength={24} pattern="[A-Za-z0-9]{3,24}" autoCapitalize="none" autoCorrect="off"/>{auth.username && !/^[A-Za-z0-9]{3,24}$/.test(auth.username) && <small className="form-hint">{t("فقط حروف انگلیسی و اعداد، بین ۳ تا ۲۴ کاراکتر مجاز است.","Use 3–24 English letters and numbers only.")}</small>}</label>
+          {auth.username.trim().toLowerCase()==="rpcraft" && <label>{t("کلید راه‌اندازی Owner","Owner Setup Key")}<input required type="password" autoComplete="off" value={ownerSetupToken} onChange={e=>setOwnerSetupToken(e.target.value)}/></label>}
           <label>{t("شماره موبایل","Phone Number")}<input required type="tel" value={auth.phone} onChange={e=>setAuth({...auth,phone:e.target.value})} placeholder="09xxxxxxxxx"/></label>
         </>}
         {authMode==="signup" ? <label>{t("ایمیل","Email")}<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label> : <label>{t("نام کاربری","Username")}<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})}/></label>}
