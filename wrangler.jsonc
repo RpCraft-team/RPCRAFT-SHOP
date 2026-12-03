@@ -29,5 +29,8 @@
   },
   "ai": {
     "binding": "AI"
+  },
+  "vars": {
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGZ1CEctZ5BMgWES"
   }
 }
