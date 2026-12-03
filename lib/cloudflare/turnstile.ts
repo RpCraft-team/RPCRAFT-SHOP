@@ -35,6 +35,9 @@ export async function verifyTurnstile(
 
     if (!response.ok) return false;
     const result = await response.json() as TurnstileResult;
+    if (result.success !== true) {
+      console.warn("Turnstile verification rejected:", result["error-codes"] ?? ["unknown"]);
+    }
     return result.success === true;
   } catch {
     return false;

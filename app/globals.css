@@ -850,3 +850,12 @@ body::after {
 .rpai-description-form button{justify-self:start}
 .creator-products .rpai-error{color:#ff8585;margin:10px 0}
 .creator-products .rpai-description-output{margin:12px 0}
+
+/* RP AI adaptive floating launcher */
+.rpai-launcher { touch-action: none; }
+.rpai-compact { width:46px; height:46px; border-radius:50%; opacity:.88; }
+.rpai-compact span { font-size:21px; }
+.rpai-compact small { display:none; }
+.rpai-tucked { transform:translateX(72%); transition:transform .35s ease; }
+.rpai-tucked:hover { transform:translateX(0); }
+.rpai-tucked .rpai-panel { display:none; }

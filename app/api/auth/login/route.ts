@@ -17,8 +17,8 @@ export async function POST(request: NextRequest) {
     }
 
     const env = await getShopEnv();
-    const rate = await checkRateLimit(request, env, "auth:login", 10, 900, username);
-    if (!rate.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 });
+    const rate = await checkRateLimit(request, env, "auth:login", 5, 60, username);
+    if (!rate.allowed) return NextResponse.json({ error: "Too many requests. Please try again later.", retryAfter: rate.retryAfter }, { status: 429, headers: rate.retryAfter > 0 ? { "Retry-After": String(rate.retryAfter) } : {} });
 
     const user = await env.DB.prepare(`
       SELECT u.id, u.password_hash, u.email_verified,

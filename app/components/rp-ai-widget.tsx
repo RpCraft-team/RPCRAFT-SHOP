@@ -9,6 +9,16 @@ type Message = {
 
 export default function RPAIWidget() {
   const [open, setOpen] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const [tucked, setTucked] = useState(false);
+  const dragStart = useRef<{x:number;y:number}|null>(null);
+  const dragged = useRef(false);
+
+  useEffect(() => {
+    if (open || tucked) return;
+    const timer = window.setTimeout(() => setCompact(true), 20000);
+    return () => window.clearTimeout(timer);
+  }, [open, tucked]);
   const [language, setLanguage] = useState<"fa" | "en">("fa");
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -109,7 +119,7 @@ export default function RPAIWidget() {
   }
 
   return (
-    <div className="rpai-widget" dir={fa ? "rtl" : "ltr"}>
+    <div className={`rpai-widget ${tucked ? "rpai-tucked" : ""}`} dir={fa ? "rtl" : "ltr"}>
       {open && (
         <section className="rpai-panel" aria-label="RP AI chat">
           <header className="rpai-header">
@@ -194,8 +204,10 @@ export default function RPAIWidget() {
 
       <button
         type="button"
-        className={`rpai-launcher ${open ? "rpai-launcher-open" : ""}`}
-        onClick={() => setOpen((value) => !value)}
+        className={`rpai-launcher ${open ? "rpai-launcher-open" : ""} ${compact && !open ? "rpai-compact" : ""}`}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragStart.current = {x:e.clientX,y:e.clientY}; dragged.current = false; }}
+        onPointerUp={(e) => { if (!dragStart.current) return; const dx=e.clientX-dragStart.current.x; const dy=e.clientY-dragStart.current.y; if (Math.abs(dx)>65 || Math.abs(dy)>65) { dragged.current=true; setTucked(true); setOpen(false); } dragStart.current=null; }}
+        onClick={() => { if (dragged.current) { dragged.current=false; return; } if (tucked) { setTucked(false); setCompact(false); return; } setOpen(value => !value); setCompact(false); }}
         aria-label={open ? "Close RP AI" : "Open RP AI"}
       >
         {open ? "×" : <><span>✦</span><small>AI</small></>}
