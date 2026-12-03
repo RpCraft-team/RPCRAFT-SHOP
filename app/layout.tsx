@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getShopEnv } from "@/lib/cloudflare/env";
 import { getSessionUser } from "@/lib/cloudflare/session";
 import "./globals.css";
+import RPAIWidget from "./components/rp-ai-widget";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ async function isMaintenanceForVisitor() {
     const token = cookieStore.get("rpcraft_session")?.value;
     const user = token ? await getSessionUser(token) : null;
 
-    return user?.role !== "owner" && user?.role !== "admin";
+    return user?.role !== "owner";
   } catch {
     return false;
   }
@@ -60,6 +61,7 @@ export default async function RootLayout({
             </section>
           </main>
         ) : children}
+        {!maintenance && <RPAIWidget />}
       </body>
     </html>
   );

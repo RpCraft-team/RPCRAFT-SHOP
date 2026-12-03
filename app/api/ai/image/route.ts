@@ -1,0 +1,90 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getShopEnv } from "@/lib/cloudflare/env";
+import { getSessionUser } from "@/lib/cloudflare/session";
+import { guardMutation } from "@/lib/cloudflare/api-guard";
+
+const MODEL = "@cf/black-forest-labs/flux-1-schnell";
+
+export async function POST(request: NextRequest) {
+  try {
+    const token = request.cookies.get("rpcraft_session")?.value;
+    const user = token ? await getSessionUser(token) : null;
+
+    if (!user) {
+      return NextResponse.json(
+        { error: "Please sign in to generate images." },
+        { status: 401 }
+      );
+    }
+
+    const blocked = await guardMutation(request, `rp-ai-image:${user.id}`, 5, 3600);
+    if (blocked) return blocked;
+
+    const body = await request.json() as { prompt?: string };
+    const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+
+    if (!prompt || prompt.length > 1000) {
+      return NextResponse.json(
+        { error: "Prompt must contain 1 to 1000 characters." },
+        { status: 400 }
+      );
+    }
+
+    const env = await getShopEnv();
+    const account = await env.DB.prepare(`
+      SELECT CASE
+        WHEN is_premium = 1 AND
+          (premium_until IS NULL OR premium_until > CURRENT_TIMESTAMP)
+        THEN 1 ELSE 0
+      END AS is_premium
+      FROM profiles WHERE id = ?
+    `).bind(user.id).first<{ is_premium: number }>();
+
+    const unlimited = user.role === "owner" || account?.is_premium === 1;
+    let remainingImages: number | null = null;
+
+    if (!unlimited) {
+      const today = new Date().toISOString().slice(0, 10);
+      const quota = await env.DB.prepare(`
+        INSERT INTO ai_image_limits (user_id, image_date, image_count, updated_at)
+        VALUES (?, ?, 1, CURRENT_TIMESTAMP)
+        ON CONFLICT(user_id) DO UPDATE SET
+          image_count = CASE
+            WHEN ai_image_limits.image_date = excluded.image_date
+            THEN ai_image_limits.image_count + 1
+            ELSE 1
+          END,
+          image_date = excluded.image_date,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE ai_image_limits.image_date <> excluded.image_date
+           OR ai_image_limits.image_count < 2
+        RETURNING image_count
+      `).bind(user.id, today).first<{ image_count: number }>();
+
+      if (!quota) {
+        return NextResponse.json(
+          { error: "You have reached your daily limit of 2 images. Upgrade to Premium for unlimited image generation." },
+          { status: 429 }
+        );
+      }
+
+      remainingImages = Math.max(0, 2 - quota.image_count);
+    }
+
+    const result = await env.AI.run(MODEL, { prompt }) as { image?: string };
+
+    if (!result.image) {
+      throw new Error("Image model returned no image.");
+    }
+
+    return NextResponse.json({
+      image: `data:image/png;base64,${result.image}`,
+      remainingImages
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "RP AI image generation is temporarily unavailable." },
+      { status: 503 }
+    );
+  }
+}

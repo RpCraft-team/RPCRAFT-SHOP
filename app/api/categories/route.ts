@@ -1,8 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getShopEnv } from "@/lib/cloudflare/env";
+import { blockDuringMaintenance } from "@/lib/cloudflare/maintenance";
 
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const blocked = await blockDuringMaintenance(request);
+  if (blocked) return blocked;
   try {
     const env = await getShopEnv();
     const result = await env.DB.prepare(`

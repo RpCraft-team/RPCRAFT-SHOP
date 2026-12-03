@@ -31,8 +31,7 @@ export async function getSessionUser(token: string): Promise<SessionUser | null>
   const tokenHash = await hashToken(token);
   const cacheKey = `session:${tokenHash}`;
 
-  const cached = await env.SESSION_KV.get<SessionUser>(cacheKey, "json");
-  if (cached) return cached;
+  await env.SESSION_KV.delete(cacheKey);
 
   const user = await env.DB.prepare(`
     SELECT u.id, u.email, p.username, p.role, p.phone
@@ -43,8 +42,13 @@ export async function getSessionUser(token: string): Promise<SessionUser | null>
     LIMIT 1
   `).bind(tokenHash).first<SessionUser>();
 
-  if (!user || user.role === "suspended") return null;
+  if (!user) return null;
 
+  if (user.role === "suspended") {
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
+    await env.SESSION_KV.delete(cacheKey);
+    return null;
+  }
 
   return user;
 }

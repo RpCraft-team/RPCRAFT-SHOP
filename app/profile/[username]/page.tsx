@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Package, Download } from "lucide-react";
 
-type Creator = { id: string; username: string; role: string };
+type Creator = { id: string; username: string; role: string; is_premium: number };
 type Product = {
   id: string;
   name: string;
@@ -135,9 +135,9 @@ export default function CreatorProfilePage() {
         <div className="profile-avatar">{creator.username.slice(0, 1).toUpperCase()}</div>
         <div>
           <div className="eyebrow">RPCRAFT CREATOR PROFILE</div>
-          <h1>{creator.username}</h1>
+          <h1>{creator.role === "owner" ? "RpCraft" : creator.username}{" "}{creator.role !== "owner" && Boolean(creator.is_premium) && <span className="profile-premium-diamond" title="Premium">◆</span>}</h1>
           <p>{t("عضو جامعه سازندگان RPCRAFT SHOP", "Member of the RPCRAFT SHOP creator community")}</p>
-          <span className="profile-role">{roleLabel(creator.role)}</span>
+          <span className="profile-role">{creator.role === "owner" ? "OWNER" : roleLabel(creator.role)}</span>
         </div>
       </section>
 

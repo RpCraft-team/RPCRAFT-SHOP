@@ -65,6 +65,30 @@ export async function POST(request: NextRequest){
     }
 
     const env = await getShopEnv();
+
+    if (user.role !== "owner") {
+      const account = await env.DB.prepare(`
+        SELECT CASE
+          WHEN is_premium = 1 AND (premium_until IS NULL OR premium_until > CURRENT_TIMESTAMP)
+          THEN 1 ELSE 0
+        END AS is_premium
+        FROM profiles WHERE id = ?
+      `).bind(user.id).first<{ is_premium: number }>();
+
+      if (!account?.is_premium) {
+        const dailyUploads = await env.DB.prepare(`
+          SELECT COUNT(*) AS total FROM products
+          WHERE author_id = ? AND date(created_at) = date('now')
+        `).bind(user.id).first<{ total: number }>();
+
+        if (Number(dailyUploads?.total ?? 0) >= 3) {
+          return NextResponse.json({
+            error: "Standard accounts can submit up to 3 plugins per day. Upgrade to Premium for unlimited uploads."
+          }, { status: 429 });
+        }
+      }
+    }
+
     const id = crypto.randomUUID();
     const status = user.role === "owner" ? "approved" : "pending";
 

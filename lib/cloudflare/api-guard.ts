@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getShopEnv } from "@/lib/cloudflare/env";
 import { checkRateLimit } from "@/lib/cloudflare/rate-limit";
+import { getSessionUser } from "@/lib/cloudflare/session";
 
 export async function guardMutation(
   request: NextRequest,
@@ -19,6 +20,29 @@ export async function guardMutation(
   }
 
   const env = await getShopEnv();
+
+  const maintenance = await env.DB.prepare(
+    "SELECT value FROM site_settings WHERE key = 'maintenance_mode' LIMIT 1"
+  ).first<{ value: string }>();
+
+  let maintenanceEnabled = false;
+  try {
+    maintenanceEnabled = JSON.parse(maintenance?.value ?? "false") === true;
+  } catch {
+    maintenanceEnabled = false;
+  }
+
+  if (maintenanceEnabled) {
+    const token = request.cookies.get("rpcraft_session")?.value;
+    const user = token ? await getSessionUser(token) : null;
+    if (user?.role !== "owner") {
+      return NextResponse.json(
+        { error: "The store is temporarily under maintenance." },
+        { status: 503, headers: { "Retry-After": "300" } }
+      );
+    }
+  }
+
   const rate = await checkRateLimit(request, env, scope, maxRequests, windowSeconds);
 
   if (!rate.allowed) {

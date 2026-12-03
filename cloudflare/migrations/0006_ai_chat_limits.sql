@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS ai_chat_limits (
+  user_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+  question_count INTEGER NOT NULL DEFAULT 0,
+  cooldown_until TEXT,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

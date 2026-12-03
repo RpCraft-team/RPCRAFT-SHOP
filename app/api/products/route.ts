@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getShopEnv } from "@/lib/cloudflare/env";
+import { blockDuringMaintenance } from "@/lib/cloudflare/maintenance";
 
 
 export async function GET(request: NextRequest) {
+  const blocked = await blockDuringMaintenance(request);
+  if (blocked) return blocked;
   try {
     const env = await getShopEnv();
     const params = request.nextUrl.searchParams;
     const search = (params.get("q") ?? "").trim().slice(0, 100);
     const category = (params.get("category") ?? "").trim().slice(0, 60);
     const type = params.get("type");
+    const sort = params.get("sort") === "popular" ? "popular" : "newest";
     const page = Math.max(1, Number(params.get("page") ?? 1) || 1);
     const limit = Math.min(40, Math.max(1, Number(params.get("limit") ?? 20) || 20));
     const offset = (page - 1) * limit;
@@ -42,7 +46,7 @@ export async function GET(request: NextRequest) {
         FROM products p
         JOIN profiles pr ON pr.id = p.author_id
         WHERE ${where}
-        ORDER BY p.created_at DESC
+        ORDER BY ${sort === "popular" ? "p.download_count DESC, p.created_at DESC" : "p.created_at DESC"}
         LIMIT ? OFFSET ?
       `).bind(...values, limit, offset).all()
     ]);

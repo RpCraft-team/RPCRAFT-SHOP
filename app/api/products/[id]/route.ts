@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getShopEnv } from "@/lib/cloudflare/env";
 import { getSessionUser } from "@/lib/cloudflare/session";
+import { blockDuringMaintenance } from "@/lib/cloudflare/maintenance";
 
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const blocked = await blockDuringMaintenance(request);
+  if (blocked) return blocked;
   try {
     const { id } = await params;
     const env = await getShopEnv();
