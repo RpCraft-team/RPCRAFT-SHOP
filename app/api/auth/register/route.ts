@@ -35,8 +35,8 @@ export async function POST(request: NextRequest) {
     }
 
     const env = await getShopEnv();
-    const rate = await checkRateLimit(request, env, "auth:register", 5, 3600, email);
-    if (!rate.allowed) return NextResponse.json({ error: "Too many requests. Please try again later." }, { status: 429 });
+    const rate = await checkRateLimit(request, env, "auth:register", 5, 60, email);
+    if (!rate.allowed) return NextResponse.json({ error: "Too many requests. Please try again later.", retryAfter: rate.retryAfter }, { status: 429, headers: rate.retryAfter > 0 ? { "Retry-After": String(rate.retryAfter) } : {} });
 
     const validCaptcha = await verifyTurnstile(env, turnstileToken, request.headers.get("CF-Connecting-IP") ?? undefined);
     if (!validCaptcha) return NextResponse.json({ error: "Security verification failed. Please complete the CAPTCHA and try again." }, { status: 403 });

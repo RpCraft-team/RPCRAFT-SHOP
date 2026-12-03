@@ -1,0 +1,3 @@
+ALTER TABLE rate_limits ADD COLUMN cooldown_until INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE rate_limits ADD COLUMN cooldown_level INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE rate_limits ADD COLUMN blocked_attempts INTEGER NOT NULL DEFAULT 0;

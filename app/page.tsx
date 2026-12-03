@@ -76,6 +76,7 @@ export default function Home() {
   });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [rateLimitSeconds, setRateLimitSeconds] = useState(0);
   const [siteSettings, setSiteSettings] = useState({site_name:"RPCRAFT SHOP",site_description:"A marketplace for free and premium Minecraft plugins",support_telegram:"https://t.me/rpcraft_team",maintenance_mode:false});
   const [settingsLoading, setSettingsLoading] = useState(false);
 
@@ -173,6 +174,29 @@ export default function Home() {
     };
   }, [authOpen, authMode, emailVerification, forgotMode, turnstileSiteKey]);
 
+  useEffect(() => {
+    if (rateLimitSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setRateLimitSeconds(current => Math.max(0, current - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [rateLimitSeconds > 0]);
+
+  useEffect(() => {
+    if (rateLimitSeconds > 0) {
+      const minutes = Math.floor(rateLimitSeconds / 60);
+      const seconds = rateLimitSeconds % 60;
+      setNotice(t(
+        `تلاش مجدد تا ${minutes}:${String(seconds).padStart(2, "0")}`,
+        `Try again in ${minutes}:${String(seconds).padStart(2, "0")}`
+      ));
+    } else {
+      setNotice(current =>
+        current.startsWith("تلاش مجدد تا") || current.startsWith("Try again in ") ? "" : current
+      );
+    }
+  }, [rateLimitSeconds]);
+
   const api = async (url: string, options: RequestInit = {}) => {
     const response = await fetch(url, {
       ...options,
@@ -183,7 +207,11 @@ export default function Home() {
       }
     });
     const data: any = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || data.message || "Request failed.");
+    if (!response.ok) {
+      const error: any = new Error(data.error || data.message || "Request failed.");
+      error.retryAfter = Number(data.retryAfter || response.headers.get("Retry-After") || 0);
+      throw error;
+    }
     return data;
   };
 
@@ -552,7 +580,7 @@ export default function Home() {
         setAuthOpen(false);
         setNotice(t("با موفقیت وارد شدی.", "Signed in successfully."));
       }
-    } catch (e: any) { setNotice(e.message || t("خطا در احراز هویت.", "Authentication failed.")); }
+    } catch (e: any) { if (e.retryAfter > 0) setRateLimitSeconds(e.retryAfter); else setNotice(e.message || t("خطا در احراز هویت.", "Authentication failed.")); }
     finally { setBusy(false); }
   }
 
