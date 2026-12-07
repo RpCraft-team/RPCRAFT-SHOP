@@ -3,7 +3,6 @@ import { getShopEnv } from "@/lib/cloudflare/env";
 import { checkRateLimit } from "@/lib/cloudflare/rate-limit";
 import { createSecurityCode, hashPassword, hashToken } from "@/lib/cloudflare/crypto";
 import { sendSecurityCode } from "@/lib/cloudflare/email";
-import { verifyTurnstile } from "@/lib/cloudflare/turnstile";
 
 function secureMatch(a: string, b: string): boolean {
   if (!a || !b || a.length !== b.length) return false;
@@ -21,8 +20,9 @@ export async function POST(request: NextRequest) {
     const email = String(body.email ?? "").trim().toLowerCase();
     const phone = String(body.phone ?? "").trim();
     const password = String(body.password ?? "");
-    const turnstileToken = String(body.turnstileToken ?? "");
     const ownerSetupToken = String(body.ownerSetupToken ?? "");
+    const website = String(body.website ?? "");
+    if (website) return NextResponse.json({error:"Registration rejected."},{status:400});
 
     if (username.length < 3 || username.length > 24 || !/^[a-zA-Z0-9]+$/.test(username)) {
       return NextResponse.json({ error: "Username must contain only English letters and numbers (3–24 characters)." }, { status: 400 });
@@ -38,8 +38,6 @@ export async function POST(request: NextRequest) {
     const rate = await checkRateLimit(request, env, "auth:register", 5, 60, email);
     if (!rate.allowed) return NextResponse.json({ error: "Too many requests. Please try again later.", retryAfter: rate.retryAfter }, { status: 429, headers: rate.retryAfter > 0 ? { "Retry-After": String(rate.retryAfter) } : {} });
 
-    const captchaError = await verifyTurnstile(env, turnstileToken, request.headers.get("CF-Connecting-IP") ?? undefined);
-    if (captchaError) return NextResponse.json({ error: `Security verification failed (${captchaError}). Please complete the CAPTCHA and try again.` }, { status: 403 });
 
     const isInitialOwner = username.toLowerCase() === "rpcraft";
     if (isInitialOwner) {

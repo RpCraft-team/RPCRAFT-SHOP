@@ -84,95 +84,16 @@ export default function Home() {
   const [accountMenu, setAccountMenu] = useState(false);
   const [premiumPurchaseOpen, setPremiumPurchaseOpen] = useState(false);
   const [auth, setAuth] = useState({ username: "", email: "", phone: "", password: "" });
-  const [turnstileToken, setTurnstileToken] = useState("");
   const [ownerSetupToken, setOwnerSetupToken] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
   const [emailVerification, setEmailVerification] = useState(false);
   const [forgotMode, setForgotMode] = useState<"request" | "reset" | false>(false);
   const [resetCode, setResetCode] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
-  const turnstileRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState({ name: "", description: "", price: "0", version: "1.0.0", mc: "1.21.1", platform: "Paper,Spigot,Purpur", category: "ابزار", free: true, file: null as File | null, iconFile: null as File | null });
 
 
   const configured = true;
-
-  useEffect(() => {
-    let active = true;
-    api("/api/auth/turnstile-config").then(data => {
-      if (!active) return;
-      if (!data.siteKey) {
-        setNotice(t("تنظیمات تأیید امنیتی سایت کامل نیست.", "Security verification is not configured correctly."));
-        return;
-      }
-      setTurnstileSiteKey(data.siteKey);
-    }).catch(() => {
-      if (active) setNotice(t("دریافت تنظیمات تأیید امنیتی ناموفق بود.", "Could not load security verification settings."));
-    });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    if (!authOpen || emailVerification || forgotMode || !turnstileSiteKey || !turnstileRef.current) return;
-    let widgetId: string | number | undefined;
-    let disposed = false;
-    const render = () => {
-      const ts = (window as any).turnstile;
-      if (disposed || !ts || !turnstileRef.current || widgetId !== undefined) return;
-      try {
-        turnstileRef.current.innerHTML = "";
-        widgetId = ts.render(turnstileRef.current, {
-          sitekey: turnstileSiteKey,
-          callback: (token: string) => setTurnstileToken(token),
-          "expired-callback": () => setTurnstileToken(""),
-          "error-callback": () => {
-            setTurnstileToken("");
-            setNotice(t("تأیید امنیتی با خطا مواجه شد. دوباره تلاش کن.", "Security verification failed. Please try again."));
-          }
-        });
-      } catch {
-        setNotice(t("نمایش تأیید امنیتی ممکن نشد. صفحه را دوباره بارگذاری کن.", "Could not display security verification. Please reload the page."));
-      }
-    };
-    const onLoad = () => render();
-    const onError = () => setNotice(t("بارگذاری سرویس تأیید امنیتی ناموفق بود.", "Could not load the security verification service."));
-    const existing = document.querySelector<HTMLScriptElement>('script[data-turnstile="rpcraft"]');
-    if ((window as any).turnstile) {
-      render();
-    } else if (existing) {
-      existing.addEventListener("load", onLoad, { once: true });
-      existing.addEventListener("error", onError, { once: true });
-      const poll = window.setInterval(() => {
-        if ((window as any).turnstile) {
-          window.clearInterval(poll);
-          render();
-        }
-      }, 200);
-      const stopPolling = () => window.clearInterval(poll);
-      existing.addEventListener("load", stopPolling, { once: true });
-      existing.addEventListener("error", stopPolling, { once: true });
-    } else {
-      const script = document.createElement("script");
-      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-      script.async = true;
-      script.defer = true;
-      script.dataset.turnstile = "rpcraft";
-      script.addEventListener("load", onLoad, { once: true });
-      script.addEventListener("error", onError, { once: true });
-      document.head.appendChild(script);
-    }
-    return () => {
-      disposed = true;
-      if (existing) {
-        existing.removeEventListener("load", onLoad);
-        existing.removeEventListener("error", onError);
-      }
-      if (widgetId !== undefined) {
-        try { (window as any).turnstile?.remove(widgetId); } catch {}
-      }
-    };
-  }, [authOpen, authMode, emailVerification, forgotMode, turnstileSiteKey]);
 
   useEffect(() => {
     if (rateLimitSeconds <= 0) return;
@@ -546,6 +467,7 @@ export default function Home() {
 
   async function submitAuth(e: React.FormEvent) {
     e.preventDefault();
+    const website = String(((e.currentTarget as HTMLFormElement).elements.namedItem("website") as HTMLInputElement | null)?.value ?? "");
     setBusy(true);
     setNotice("");
     try {
@@ -578,11 +500,9 @@ export default function Home() {
         setEmailVerification(false);
         setVerificationCode("");
         setAuthMode("login");
-        setTurnstileToken("");
         setNotice(t("ایمیل با موفقیت تأیید شد. اکنون وارد حساب شو.", "Email verified successfully. You can now sign in."));
       } else if (authMode === "signup") {
         if (!termsAccepted) throw new Error(t("لطفاً ابتدا قوانین و شرایط استفاده را بپذیر.", "Please accept the Terms of Service first."));
-        if (!turnstileToken) throw new Error(t("لطفاً ابتدا تأیید امنیتی Cloudflare را تکمیل کن.", "Please complete the Cloudflare security check first."));
         const phone = auth.phone.trim().replace(/[\s()-]/g, "");
         const normalizedPhone = /^09\d{9}$/.test(phone) ? `+98${phone.slice(1)}` : phone;
         const data = await api("/api/auth/register", {
@@ -592,8 +512,8 @@ export default function Home() {
             email:auth.email.trim().toLowerCase(),
             phone:normalizedPhone,
             password:auth.password,
-            turnstileToken,
             ownerSetupToken: auth.username.trim().toLowerCase() === "rpcraft" ? ownerSetupToken : undefined,
+            website,
           })
         });
         setEmailVerification(true);
@@ -731,7 +651,7 @@ export default function Home() {
             {(profile?.role === "owner" || profile?.role === "admin") && <button onClick={() => {setAccountMenu(false);setPanel("admin");}}>{t("پنل مدیریت", "Admin Panel")} {notifications.filter(item => !item.is_read).length ? `(${notifications.filter(item => !item.is_read).length} ${t("اعلان جدید", "new notifications")})` : ""}</button>}
             <button className="account-logout" onClick={() => {setAccountMenu(false);signOut();}}>{t("خروج از حساب", "Sign Out")}</button>
           </div>}
-        </div> : <><button className="btn ghost small" onClick={() => {setTurnstileToken("");setAuthMode("login");setAuthOpen(true);}}><LogIn size={16}/> {t("ورود", "Sign In")}</button><button className="btn primary small" onClick={() => {setTurnstileToken("");setAuthMode("signup");setAuthOpen(true);}}><UserPlus size={16}/> {t("ثبت‌نام", "Sign Up")}</button></>}
+        </div> : <><button className="btn ghost small" onClick={() => {setAuthMode("login");setAuthOpen(true);}}><LogIn size={16}/> {t("ورود", "Sign In")}</button><button className="btn primary small" onClick={() => {setAuthMode("signup");setAuthOpen(true);}}><UserPlus size={16}/> {t("ثبت‌نام", "Sign Up")}</button></>}
       </div>
     </header>
 
@@ -768,7 +688,7 @@ export default function Home() {
 
     {notice && <div className="toast" role="status"><CheckCircle2 size={18}/>{notice}<button onClick={()=>setNotice("")}><X size={16}/></button></div>}
 
-    {authOpen && <div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setAuthOpen(false)}><X/></button><div className="eyebrow">{t("حساب کاربری RPCRAFT","YOUR RPCRAFT ACCOUNT")}</div><h2>{forgotMode==="request"?t("بازیابی رمز عبور","Password Recovery"):forgotMode==="reset"?t("تنظیم رمز جدید","Set New Password"):emailVerification?t("تأیید ایمیل","Verify Email"):authMode==="signup"?t("ساخت حساب کاربری","Create Account"):t("ورود به حساب","Sign In")}</h2>{!emailVerification && !forgotMode && <div className="auth-switch"><button className={authMode==="signup"?"selected":""} onClick={()=>{setTurnstileToken("");setAuthMode("signup");}}>{t("ثبت‌نام","Sign Up")}</button><button className={authMode==="login"?"selected":""} onClick={()=>{setTurnstileToken("");setAuthMode("login");}}>{t("ورود","Sign In")}</button></div>}<form onSubmit={submitAuth}>
+    {authOpen && <div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setAuthOpen(false)}><X/></button><div className="eyebrow">{t("حساب کاربری RPCRAFT","YOUR RPCRAFT ACCOUNT")}</div><h2>{forgotMode==="request"?t("بازیابی رمز عبور","Password Recovery"):forgotMode==="reset"?t("تنظیم رمز جدید","Set New Password"):emailVerification?t("تأیید ایمیل","Verify Email"):authMode==="signup"?t("ساخت حساب کاربری","Create Account"):t("ورود به حساب","Sign In")}</h2>{!emailVerification && !forgotMode && <div className="auth-switch"><button className={authMode==="signup"?"selected":""} onClick={()=>{setAuthMode("signup");}}>{t("ثبت‌نام","Sign Up")}</button><button className={authMode==="login"?"selected":""} onClick={()=>{setAuthMode("login");}}>{t("ورود","Sign In")}</button></div>}<form onSubmit={submitAuth}>
       {forgotMode ? <>
         {forgotMode === "request" ? <>
           <label>{t("ایمیل حساب","Account Email")}<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label>
@@ -787,7 +707,7 @@ export default function Home() {
         {authMode==="signup" ? <label>{t("ایمیل","Email")}<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label> : <label>{t("نام کاربری","Username")}<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})}/></label>}
         <label>{t("رمز عبور","Password")}<input required type="password" minLength={authMode==="signup"?8:1} maxLength={128} pattern={authMode==="signup" ? "[A-Za-z0-9@]{8,128}" : undefined} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
         {authMode==="signup" && <div className="password-strength"><div className="flex justify-between"><small>{t("قدرت رمز عبور","Password Strength")}</small><small>{getPasswordStrength(auth.password)}/100</small></div><div style={{height:6,background:"rgba(255,255,255,.12)",borderRadius:99,overflow:"hidden",marginTop:6}}><div style={{height:"100%",width:`${getPasswordStrength(auth.password)}%`,background:getPasswordStrength(auth.password)<40?"#ef4444":getPasswordStrength(auth.password)<75?"#eab308":"#22c55e",transition:"width .2s"}}/></div><small className="form-hint">{t("فقط حروف انگلیسی، اعداد و @ مجاز هستند؛ حداقل ۸ کاراکتر.","Only English letters, numbers, and @ are allowed; at least 8 characters.")}</small></div>}
-        {authMode==="signup" && <><div ref={turnstileRef} className="captcha-widget" /><small className="form-hint">{t("ابتدا تأیید امنیتی را تکمیل کن.","Complete the security verification first.")}</small></>}
+        {authMode==="signup" && <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{position:"absolute",width:1,height:1,opacity:0,pointerEvents:"none"}}/>}
         {authMode==="signup" && <label className="captcha-note"><input type="checkbox" checked={termsAccepted} onChange={e=>setTermsAccepted(e.target.checked)}/> {t("با ساخت حساب، ","By creating an account, ")}<a href="/terms" target="_blank" rel="noreferrer">{t("قوانین و شرایط استفاده از سایت","Terms of Service")}</a>{t(" را می‌پذیرم."," you agree to the website Terms of Service.")}</label>}
       </>}
       <button className="btn primary full" disabled={busy || !configured || (authMode==="signup" && !emailVerification && !forgotMode && !termsAccepted) || (emailVerification && verificationCode.length!==6) || (forgotMode==="reset" && resetCode.length!==6)}>
