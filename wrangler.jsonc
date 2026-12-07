@@ -32,5 +32,6 @@
   },
   "vars": {
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGZ1CEctZ5BMgWES"
-  }
+  },
+  "keep_vars": true
 }
