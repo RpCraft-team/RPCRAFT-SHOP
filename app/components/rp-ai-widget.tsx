@@ -36,11 +36,16 @@ export default function RPAIWidget() {
   const fa = language === "fa";
 
   useEffect(() => {
-    const lang = document.cookie
-      .split("; ")
-      .find((item) => item.startsWith("rpcraft-language="))
-      ?.split("=")[1];
-    setLanguage(lang === "en" ? "en" : "fa");
+    const syncLanguage = () => {
+      const lang = document.cookie
+        .split("; ")
+        .find((item) => item.startsWith("rpcraft-language="))
+        ?.split("=")[1];
+      setLanguage(lang === "en" ? "en" : "fa");
+    };
+    syncLanguage();
+    window.addEventListener("rpcraft-language-change", syncLanguage);
+    return () => window.removeEventListener("rpcraft-language-change", syncLanguage);
   }, []);
 
   useEffect(() => {

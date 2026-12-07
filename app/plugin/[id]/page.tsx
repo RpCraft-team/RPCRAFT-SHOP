@@ -25,7 +25,9 @@ export default function PluginDetails() {
 
   useEffect(() => {
     const saved = localStorage.getItem("rpcraft-language");
-    if (saved === "fa" || saved === "en") { setLanguage(saved); document.cookie = `rpcraft-language=${saved}; path=/; max-age=31536000; samesite=lax`; }
+    const initial = saved === "fa" || saved === "en" ? saved : (document.documentElement.lang === "en" ? "en" : "fa");
+    setLanguage(initial);
+    document.cookie = `rpcraft-language=${initial}; path=/; max-age=31536000; samesite=lax`;
   }, []);
 
   useEffect(() => {

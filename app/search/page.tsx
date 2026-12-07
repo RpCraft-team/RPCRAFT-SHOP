@@ -41,7 +41,8 @@ export default function SearchPage() {
 
   useEffect(() => {
     const saved = localStorage.getItem("rpcraft-language");
-    if (saved === "fa" || saved === "en") setLanguage(saved);
+    const initial = saved === "fa" || saved === "en" ? saved : (document.documentElement.lang === "en" ? "en" : "fa");
+    setLanguage(initial);
   }, []);
 
   useEffect(() => {
