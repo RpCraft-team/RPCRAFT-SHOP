@@ -108,18 +108,38 @@ export default function Home() {
   useEffect(() => {
     if (!profile || profile.role === "owner") return;
     let cancelled = false;
-    fetch("/api/profile/upgrade-animation", { method: "POST", credentials: "include" })
-      .then(async response => response.ok ? response.json() as Promise<{ pending?: boolean; tier?: string }> : null)
-      .then(data => {
-        if (cancelled || !data?.pending) return;
-        const tier = data.tier === "premium_plus" ? "premium_plus" : data.tier === "premium" ? "premium" : null;
-        if (!tier) return;
-        setUpgradeAnimationTier(tier);
-        setUpgradeAnimationPhase("matrix");
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
+    const checkUpgrade = () => {
+      fetch("/api/profile/upgrade-animation", { method: "POST", credentials: "include" })
+        .then(async response => response.ok ? response.json() as Promise<{ pending?: boolean; tier?: string }> : null)
+        .then(data => {
+          if (cancelled || !data?.pending) return;
+          const tier = data.tier === "premium_plus" ? "premium_plus" : data.tier === "premium" ? "premium" : null;
+          if (!tier) return;
+          setUpgradeAnimationTier(tier);
+          setUpgradeAnimationPhase("matrix");
+        })
+        .catch(() => {});
+    };
+    checkUpgrade();
+    const timer = setInterval(checkUpgrade, 20000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [profile?.id, profile?.role]);
+
+  useEffect(() => {
+    if (!upgradeAnimationPhase) return;
+    const duration = upgradeAnimationPhase === "matrix" ? 15000 : 3000;
+    const timer = setTimeout(() => {
+      if (upgradeAnimationPhase === "matrix") setUpgradeAnimationPhase("burst");
+      else {
+        setUpgradeAnimationPhase(null);
+        setUpgradeAnimationTier(null);
+      }
+    }, duration);
+    return () => clearTimeout(timer);
+  }, [upgradeAnimationPhase]);
 
   const configured = true;
 
@@ -949,5 +969,17 @@ export default function Home() {
         </>}
         <button className="btn outline" onClick={()=>setPanel("none")}>{t("بستن","Close")}</button></>}
     </div></div>}
-  </main>;
+        {upgradeAnimationPhase && upgradeAnimationTier && <div className={`upgrade-cinematic ${upgradeAnimationPhase} ${upgradeAnimationTier}`} role="status" aria-live="polite">
+        {upgradeAnimationPhase === "matrix" ? <>
+          <div className="matrix-rain" aria-hidden="true">{Array.from({length:18},(_,i)=><span key={i}>01 ﾊ ﾐ ﾋ ﾘ ﾇ ﾎ ﾍ ﾗ ﾔ 0 1<br/>ﾂ ﾃ ﾄ ﾅ ﾆ ﾇ ﾈ ﾉ ﾊ ﾋ</span>)}</div>
+          <div className="upgrade-hacker" aria-hidden="true"><div className="hacker-hood"><div className="hacker-mask"><i/><i/></div></div></div>
+          <div className="upgrade-cinematic-title">SYSTEM UPGRADE</div>
+          <p>INITIALIZING {upgradeAnimationTier === "premium_plus" ? "PREMIUM+" : "PREMIUM"}</p>
+        </> : <div className="upgrade-burst-content">
+          <div className="upgrade-burst-symbol">{upgradeAnimationTier === "premium_plus" ? "💎" : "◆"}</div>
+          <h2>{upgradeAnimationTier === "premium_plus" ? "PREMIUM+ UNLOCKED" : "PREMIUM UNLOCKED"}</h2>
+          <p>WELCOME TO THE NEXT LEVEL</p>
+        </div>}
+      </div>}
+</main>;
 }
