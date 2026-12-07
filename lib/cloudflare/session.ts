@@ -7,6 +7,7 @@ export interface SessionUser {
   username: string;
   role: "owner" | "admin" | "seller" | "user" | "suspended";
   phone: string | null;
+  avatar_url: string | null;
 }
 
 const SESSION_TTL = 60 * 60 * 24 * 30;
@@ -34,7 +35,7 @@ export async function getSessionUser(token: string): Promise<SessionUser | null>
   await env.SESSION_KV.delete(cacheKey);
 
   const user = await env.DB.prepare(`
-    SELECT u.id, u.email, p.username, p.role, p.phone
+    SELECT u.id, u.email, p.username, p.role, p.phone, p.avatar_url
     FROM sessions s
     JOIN users u ON u.id = s.user_id
     JOIN profiles p ON p.id = u.id

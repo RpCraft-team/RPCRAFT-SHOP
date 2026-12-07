@@ -859,3 +859,77 @@ body::after {
 .rpai-tucked { transform:translateX(72%); transition:transform .35s ease; }
 .rpai-tucked:hover { transform:translateX(0); }
 .rpai-tucked .rpai-panel { display:none; }
+
+/* RPCRAFT Creator Upload — refined layout */
+.upload-progress {
+  margin: 26px 0 30px;
+  padding: 18px 20px;
+  border: 1px solid #ffffff12;
+  border-radius: 16px;
+  background: linear-gradient(135deg,#191529,#11121e);
+}
+.upload-progress-track { height: 7px; background: #ffffff12; }
+.upload-steps { margin-top: 15px; color: #858397; font-size: 11px; }
+.upload-steps span { padding: 7px 10px; border-radius: 8px; }
+.upload-steps .active { color: #e4d4ff; background: #8b5cf622; }
+.form-grid { gap: 18px; }
+.form-grid > label:not(.check-label) {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: #ded9ec;
+  font-size: 12px;
+  font-weight: 700;
+}
+.form-grid input:not([type="checkbox"]):not([type="file"]),
+.form-grid textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 13px 14px;
+  color: #f5f1ff;
+  background: #0c0d18;
+  border: 1px solid #ffffff18;
+  border-radius: 11px;
+  outline: none;
+  font-size: 12px;
+  transition: border-color .2s, box-shadow .2s;
+}
+.form-grid input:focus,
+.form-grid textarea:focus {
+  border-color: #9b75ed;
+  box-shadow: 0 0 0 3px #8b5cf622;
+}
+.form-grid textarea { resize: vertical; line-height: 2; }
+.form-grid .check-label {
+  padding: 14px;
+  border: 1px solid #ffffff18;
+  border-radius: 11px;
+  background: #ffffff06;
+  font-size: 12px;
+}
+.upload-file-panel {
+  gap: 15px;
+  padding: 30px 22px;
+  border: 1px dashed #956bdc88;
+  background: radial-gradient(ellipse at top,#7042b51c,transparent 70%),#11121f;
+}
+.upload-file-panel b { font-size: 13px; color: #eee8ff; }
+.upload-file-panel input[type="file"] {
+  width: 100%;
+  max-width: 420px;
+  padding: 12px;
+  border: 1px solid #ffffff18;
+  border-radius: 10px;
+  background: #ffffff08;
+  color: #c9c4d8;
+  font-size: 11px;
+}
+.upload-file-panel small { color: #ffc078; overflow-wrap: anywhere; }
+.upload-actions { align-items: center; margin-top: 8px; }
+.upload-actions .btn { min-width: 125px; }
+@media(max-width:520px) {
+  .upload-progress { padding: 14px 11px; }
+  .upload-steps { gap: 3px; font-size: 9px; }
+  .upload-steps span { padding: 6px 4px; text-align: center; }
+  .upload-actions .btn { flex: 1; min-width: 0; }
+}

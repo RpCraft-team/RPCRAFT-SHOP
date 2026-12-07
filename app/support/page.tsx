@@ -169,12 +169,12 @@ export default function SupportPage() {
   };
 
   return (
-    <main dir={language === "fa" ? "rtl" : "ltr"} className="min-h-screen bg-[#0c0916] text-white px-4 py-8 md:px-8">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
+    <main dir={language === "fa" ? "rtl" : "ltr"} className="min-h-screen bg-[radial-gradient(ellipse_at_top,rgba(124,58,237,0.16),transparent_48%),#090713] text-white px-4 py-6 md:px-8 md:py-10">
+      <div className="mx-auto max-w-7xl">
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-5 rounded-3xl border border-white/10 bg-white/[0.045] p-5 shadow-2xl shadow-purple-950/20 backdrop-blur-xl md:p-7">
           <div>
             <Link href="/" className="text-sm text-purple-300 hover:text-white">← {t("بازگشت به فروشگاه","Back to Store")}</Link>
-            <h1 className="mt-3 text-3xl font-bold">{t("مرکز پشتیبانی RPCRAFT","RPCRAFT Support Center")}</h1>
+            <h1 className="mt-3 text-3xl font-black tracking-tight md:text-4xl">{t("مرکز پشتیبانی RPCRAFT","RPCRAFT Support Center")}</h1>
             <p className="mt-2 text-sm text-gray-400">{t("درخواست‌ها و گفتگوهای پشتیبانی حساب تو","Your support requests and conversations")}</p>
           </div>
           <div className="flex items-center gap-3">
@@ -189,24 +189,24 @@ export default function SupportPage() {
 
         {user && (
           <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
-            <aside className="space-y-5">
+            <aside className="space-y-5 lg:sticky lg:top-5 lg:self-start">
               {(!staff || !selected) && (
-                <form onSubmit={createTicket} className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-                  <h2 className="text-lg font-bold">{t("ثبت تیکت جدید","Create a New Ticket")}</h2>
-                  <input required minLength={3} maxLength={120} value={subject} onChange={e => setSubject(e.target.value)} placeholder={t("موضوع درخواست","Ticket Subject")} className="w-full rounded-xl border border-white/10 bg-black/30 p-3 text-sm outline-none focus:border-purple-400" />
-                  <select value={category} onChange={e => setCategory(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#171225] p-3 text-sm">
+                <form onSubmit={createTicket} className="space-y-4 rounded-3xl border border-purple-400/20 bg-gradient-to-br from-purple-500/[0.10] to-white/[0.025] p-5 shadow-xl shadow-black/20 backdrop-blur-xl md:p-6">
+                  <h2 className="text-xl font-extrabold tracking-tight">{t("ثبت تیکت جدید","Create a New Ticket")}</h2>
+                  <input required minLength={3} maxLength={120} value={subject} onChange={e => setSubject(e.target.value)} placeholder={t("موضوع درخواست","Ticket Subject")} className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm leading-7 outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-2 focus:ring-purple-500/20" />
+                  <select value={category} onChange={e => setCategory(e.target.value)} className="w-full rounded-2xl border border-white/10 bg-[#171225] px-4 py-3.5 text-sm outline-none focus:border-purple-400">
                     <option value="general">{t("پشتیبانی عمومی","General Support")}</option>
                     <option value="account">{t("حساب کاربری","Account")}</option>
                     <option value="product">{t("محصول و پلاگین","Products & Plugins")}</option>
                     <option value="seller">{t("فروشندگی","Seller Support")}</option>
                     <option value="technical">{t("مشکل فنی","Technical Issue")}</option>
                   </select>
-                  <textarea required minLength={5} maxLength={5000} rows={4} value={newMessage} onChange={e => setNewMessage(e.target.value)} placeholder={t("توضیحات درخواست...","Describe your request...")} className="w-full rounded-xl border border-white/10 bg-black/30 p-3 text-sm outline-none focus:border-purple-400" />
-                  <button disabled={busy} className="w-full rounded-xl bg-purple-600 p-3 font-bold hover:bg-purple-500 disabled:opacity-50">{t("ثبت درخواست","Submit Ticket")}</button>
+                  <textarea required minLength={5} maxLength={5000} rows={4} value={newMessage} onChange={e => setNewMessage(e.target.value)} placeholder={t("توضیحات درخواست...","Describe your request...")} className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm leading-7 outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-2 focus:ring-purple-500/20" />
+                  <button disabled={busy} className="w-full rounded-2xl bg-gradient-to-r from-purple-600 to-violet-500 px-5 py-3.5 font-bold shadow-lg shadow-purple-900/30 transition hover:-translate-y-0.5 hover:brightness-110 disabled:opacity-50">{t("ثبت درخواست","Submit Ticket")}</button>
                 </form>
               )}
 
-              <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+              <section className="rounded-3xl border border-white/10 bg-white/[0.045] p-4 shadow-xl shadow-black/20 backdrop-blur-xl md:p-5">
                 <div className="mb-4 flex items-center justify-between gap-2">
                   <h2 className="font-bold">{staff ? t("همه درخواست‌ها","All Tickets") : t("تیکت‌های من","My Tickets")}</h2>
                   {staff && <select value={filter} onChange={e => setFilter(e.target.value)} className="rounded-lg bg-[#171225] p-2 text-xs">
@@ -230,9 +230,9 @@ export default function SupportPage() {
               </section>
             </aside>
 
-            <section className="min-h-[520px] rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+            <section className="min-h-[520px] overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.055] to-white/[0.02] p-4 shadow-2xl shadow-black/25 backdrop-blur-xl md:p-6">
               {!selected ? (
-                <div className="flex min-h-[480px] flex-col items-center justify-center text-center text-gray-400">
+                <div className="flex min-h-[480px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-black/10 px-6 text-center text-gray-400">
                   <div className="mb-4 text-5xl">✉</div>
                   <h2 className="text-xl font-bold text-white">{t("گفتگوی پشتیبانی","Support Conversation")}</h2>
                   <p className="mt-2 text-sm">{t("برای مشاهده پیام‌ها، یک تیکت را انتخاب کن.","Select a ticket to view its messages.")}</p>
@@ -252,7 +252,7 @@ export default function SupportPage() {
                     </select>}
                   </div>
 
-                  <div className="max-h-[430px] space-y-4 overflow-y-auto py-2">
+                  <div className="max-h-[min(58vh,620px)] space-y-4 overflow-y-auto rounded-2xl bg-black/10 px-2 py-4 md:px-4">
                     {messages.map(message => (
                       <article key={message.id} className={`max-w-[90%] rounded-2xl p-4 ${message.is_staff ? "ml-auto bg-purple-500/15" : "mr-auto bg-white/[0.07]"}`}>
                         <div className="mb-2 flex items-center justify-between gap-4 text-xs text-gray-400">
@@ -265,10 +265,10 @@ export default function SupportPage() {
                   </div>
 
                   {selected.status !== "closed" ? (
-                    <form onSubmit={sendReply} className="mt-5 flex flex-col gap-3 border-t border-white/10 pt-4">
-                      <textarea required maxLength={5000} rows={3} value={reply} onChange={e => setReply(e.target.value)} placeholder={t("پیام خود را بنویس...","Write your message...")} className="w-full rounded-xl border border-white/10 bg-black/30 p-3 text-sm outline-none focus:border-purple-400" />
+                    <form onSubmit={sendReply} className="mt-5 flex flex-col gap-3 rounded-2xl border border-white/10 bg-black/15 p-3 md:p-4">
+                      <textarea required maxLength={5000} rows={3} value={reply} onChange={e => setReply(e.target.value)} placeholder={t("پیام خود را بنویس...","Write your message...")} className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm leading-7 outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-2 focus:ring-purple-500/20" />
                       <div className="flex justify-end">
-                        <button disabled={busy || !reply.trim()} className="rounded-xl bg-purple-600 px-6 py-3 text-sm font-bold hover:bg-purple-500 disabled:opacity-50">{t("ارسال پاسخ","Send Reply")}</button>
+                        <button disabled={busy || !reply.trim()} className="rounded-2xl bg-gradient-to-r from-purple-600 to-violet-500 px-7 py-3.5 text-sm font-bold shadow-lg shadow-purple-900/30 transition hover:-translate-y-0.5 hover:brightness-110 disabled:opacity-50">{t("ارسال پاسخ","Send Reply")}</button>
                       </div>
                     </form>
                   ) : <p className="mt-5 border-t border-white/10 pt-4 text-center text-sm text-gray-500">{t("این تیکت بسته شده است.","This ticket is closed.")}</p>}
