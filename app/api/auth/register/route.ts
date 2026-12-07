@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getShopEnv } from "@/lib/cloudflare/env";
 import { checkRateLimit } from "@/lib/cloudflare/rate-limit";
-import { createSecurityCode, hashPassword, hashToken } from "@/lib/cloudflare/crypto";
-import { sendSecurityCode } from "@/lib/cloudflare/email";
+import { hashPassword } from "@/lib/cloudflare/crypto";
 
 function secureMatch(a: string, b: string): boolean {
   if (!a || !b || a.length !== b.length) return false;
@@ -57,38 +56,21 @@ export async function POST(request: NextRequest) {
     if (existing) return NextResponse.json({ error: "Email, username, or phone is already registered." }, { status: 409 });
 
     const userId = crypto.randomUUID();
-    const code = createSecurityCode();
     const passwordHash = await hashPassword(password);
-    const codeHash = await hashToken(code);
 
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO users (id, email, password_hash, email_verified) VALUES (?, ?, ?, 0)")
+      env.DB.prepare("INSERT INTO users (id, email, password_hash, email_verified) VALUES (?, ?, ?, 1)")
         .bind(userId, email, passwordHash),
       env.DB.prepare("INSERT INTO profiles (id, username, phone, role) VALUES (?, ?, ?, ?)")
-        .bind(userId, username, phone, isInitialOwner ? "owner" : "user"),
-      env.DB.prepare(`INSERT INTO email_verification_codes
-        (id, user_id, email, code_hash, purpose, expires_at)
-        VALUES (?, ?, ?, ?, 'signup', datetime('now', '+10 minutes'))`)
-        .bind(crypto.randomUUID(), userId, email, codeHash)
+        .bind(userId, username, phone, isInitialOwner ? "owner" : "user")
     ]);
-
-    try {
-      await sendSecurityCode(env, email, code, "signup");
-    } catch (error) {
-      await env.DB.batch([
-        env.DB.prepare("DELETE FROM profiles WHERE id = ?").bind(userId),
-        env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId)
-      ]);
-      throw error;
-    }
 
     return NextResponse.json({
       success: true,
-      verificationRequired: true,
-      message: "A verification code has been sent to your email address."
+      message: "Account created successfully. You can now sign in."
     }, { status: 201 });
   } catch (error) {
     console.error("Registration failed:", error);
-    return NextResponse.json({ error: "Registration could not be completed. Check the Worker logs and email configuration, then try again." }, { status: 500 });
+    return NextResponse.json({ error: "Registration could not be completed. Please try again." }, { status: 500 });
   }
 }

@@ -516,8 +516,18 @@ export default function Home() {
             website,
           })
         });
-        setEmailVerification(true);
-        setNotice(data.message || t("کد تأیید به ایمیلت ارسال شد.", "A verification code has been sent to your email."));
+        const loginData = await api("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ username: auth.username.trim(), password: auth.password })
+        });
+        const me = await api("/api/auth/me");
+        setSession({user:me.user || loginData.user});
+        setProfile(me.user || loginData.user);
+        setEmailVerification(false);
+        setVerificationCode("");
+        setAuthOpen(false);
+        setOwnerSetupToken("");
+        setNotice(t("حساب با موفقیت ساخته شد و وارد شدی.", "Account created successfully. You are now signed in."));
       } else {
         const data = await api("/api/auth/login", {
           method:"POST",
@@ -713,7 +723,7 @@ export default function Home() {
       <button className="btn primary full" disabled={busy || !configured || (authMode==="signup" && !emailVerification && !forgotMode && !termsAccepted) || (emailVerification && verificationCode.length!==6) || (forgotMode==="reset" && resetCode.length!==6)}>
         {busy?t("لطفاً صبر کن...","Please wait..."):forgotMode==="request"?t("ارسال کد بازیابی","Send Recovery Code"):forgotMode==="reset"?t("تغییر رمز عبور","Change Password"):emailVerification?t("تأیید ایمیل","Verify Email"):authMode==="signup"?t("ایجاد حساب","Create Account"):t("ورود","Sign In")}
       </button>
-      {!emailVerification && !forgotMode && authMode==="login" && <button type="button" className="text-link" onClick={()=>{setForgotMode("request");setAuth({...auth,email:"",password:""});}}>{t("رمز عبور را فراموش کردی؟","Forgot your password?")}</button>}
+      {!emailVerification && !forgotMode && authMode==="login" && <small className="form-hint">{t("برای بازیابی رمز عبور با پشتیبانی RPCRAFT تماس بگیر.","To recover your password, contact RPCRAFT support.")}</small>}
       {forgotMode && <button type="button" className="text-link" onClick={()=>{setForgotMode(false);setResetCode("");setNotice("");}}>{t("بازگشت به ورود","Back to Sign In")}</button>}
     </form></div></div>}
 

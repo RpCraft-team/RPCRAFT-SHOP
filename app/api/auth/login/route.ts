@@ -40,12 +40,6 @@ export async function POST(request: NextRequest) {
     }
 
 
-    if (user.email_verified !== 1) {
-      return NextResponse.json({
-        error: "Please verify your email address before signing in."
-      }, { status: 403 });
-    }
-
     if (user.role === "suspended") {
       return NextResponse.json({ error: "This account is suspended." }, { status: 403 });
     }
