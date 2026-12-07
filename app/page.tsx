@@ -288,6 +288,10 @@ export default function Home() {
     finally { setBusy(false); }
   }
 
+  useEffect(() => {
+    if (profile?.role === "owner") loadSiteSettings();
+  }, [profile?.id, profile?.role]);
+
   async function loadAdmins() {
     if (profile?.role !== "owner") return;
     try {
