@@ -82,63 +82,50 @@ export async function POST(request: NextRequest) {
     let remainingQuestions: number | null = null;
 
     if (user && user.role !== "owner") {
-      const account = await env.DB.prepare(`
-        SELECT CASE
-          WHEN is_premium = 1 AND
-            (premium_until IS NULL OR premium_until > CURRENT_TIMESTAMP)
-          THEN 1 ELSE 0
-        END AS is_premium
-        FROM profiles WHERE id = ?
-      `).bind(user.id).first<{ is_premium: number }>();
-
-      if (!account?.is_premium) {
-        const current = await env.DB.prepare(`
-          SELECT question_count, cooldown_until
-          FROM ai_chat_limits WHERE user_id = ?
-        `).bind(user.id).first<{
-          question_count: number;
-          cooldown_until: string | null;
-        }>();
-
-        if (current?.cooldown_until &&
-            new Date(current.cooldown_until.replace(" ", "T") + "Z").getTime() > Date.now()) {
-          return NextResponse.json({
-            error: "You have used 15 consecutive questions. Please wait 20 minutes before continuing.",
-            cooldownUntil: current.cooldown_until
-          }, { status: 429 });
-        }
-
-        await env.DB.prepare(`
-          INSERT INTO ai_chat_limits (user_id, question_count, cooldown_until, updated_at)
-          VALUES (?, 1, NULL, CURRENT_TIMESTAMP)
-          ON CONFLICT(user_id) DO UPDATE SET
-            question_count = CASE
-              WHEN ai_chat_limits.cooldown_until IS NOT NULL
-                AND ai_chat_limits.cooldown_until <= CURRENT_TIMESTAMP
-              THEN 1 ELSE ai_chat_limits.question_count + 1
-            END,
-            cooldown_until = CASE
-              WHEN ai_chat_limits.cooldown_until IS NOT NULL
-                AND ai_chat_limits.cooldown_until <= CURRENT_TIMESTAMP
-              THEN NULL
-              WHEN ai_chat_limits.question_count + 1 >= 15
-              THEN datetime('now', '+20 minutes')
-              ELSE ai_chat_limits.cooldown_until
-            END,
-            updated_at = CURRENT_TIMESTAMP
-          WHERE ai_chat_limits.cooldown_until IS NULL
-            OR ai_chat_limits.cooldown_until <= CURRENT_TIMESTAMP
-        `).bind(user.id).run();
-
-        const updated = await env.DB.prepare(`
-          SELECT question_count FROM ai_chat_limits WHERE user_id = ?
-        `).bind(user.id).first<{ question_count: number }>();
-
-        remainingQuestions = Math.max(0, 15 - Number(updated?.question_count ?? 0));
-      }
+    const account = await env.DB.prepare(`
+      SELECT subscription_tier,
+        CASE WHEN is_premium = 1 AND (premium_until IS NULL OR premium_until > CURRENT_TIMESTAMP)
+        THEN 1 ELSE 0 END AS active_premium
+      FROM profiles WHERE id = ?
+    `).bind(user.id).first<{ subscription_tier: string; active_premium: number }>();
+    const tier = account?.active_premium
+      ? (account.subscription_tier === "premium_plus" ? "premium_plus" : "premium")
+      : "standard";
+    if (user.role === "admin" && tier === "standard") {
+      return NextResponse.json({ error: "AI access requires Premium or Premium+." }, { status: 403 });
     }
-
-    let conversationId = request.cookies.get("rpcraft_ai_session")?.value;
+    const limit = tier === "premium" ? 100 : tier === "standard" ? 15 : Infinity;
+    if (Number.isFinite(limit)) {
+      const current = await env.DB.prepare(`
+        SELECT question_count, cooldown_until FROM ai_chat_limits WHERE user_id = ?
+      `).bind(user.id).first<{ question_count: number; cooldown_until: string | null }>();
+      if (current?.cooldown_until && new Date(current.cooldown_until.replace(" ", "T") + "Z").getTime() > Date.now()) {
+        return NextResponse.json({
+          error: `You have used ${limit} consecutive questions. Please wait 20 minutes before continuing.`,
+          cooldownUntil: current.cooldown_until
+        }, { status: 429 });
+      }
+      await env.DB.prepare(`
+        INSERT INTO ai_chat_limits (user_id, question_count, cooldown_until, updated_at)
+        VALUES (?, 1, NULL, CURRENT_TIMESTAMP)
+        ON CONFLICT(user_id) DO UPDATE SET
+          question_count = CASE
+            WHEN ai_chat_limits.cooldown_until IS NOT NULL AND ai_chat_limits.cooldown_until <= CURRENT_TIMESTAMP THEN 1
+            ELSE ai_chat_limits.question_count + 1 END,
+          cooldown_until = CASE
+            WHEN ai_chat_limits.cooldown_until IS NOT NULL AND ai_chat_limits.cooldown_until <= CURRENT_TIMESTAMP THEN NULL
+            WHEN ai_chat_limits.question_count + 1 >= ? THEN datetime('now', '+20 minutes')
+            ELSE ai_chat_limits.cooldown_until END,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE ai_chat_limits.cooldown_until IS NULL OR ai_chat_limits.cooldown_until <= CURRENT_TIMESTAMP
+      `).bind(user.id, limit).run();
+      const updated = await env.DB.prepare(
+        "SELECT question_count FROM ai_chat_limits WHERE user_id = ?"
+      ).bind(user.id).first<{ question_count: number }>();
+      remainingQuestions = Math.max(0, limit - Number(updated?.question_count ?? 0));
+    }
+  }
+  let conversationId = request.cookies.get("rpcraft_ai_session")?.value;
     const newConversation = !conversationId || !/^[a-f0-9-]{36}$/i.test(conversationId);
     if (newConversation) conversationId = crypto.randomUUID();
     const activeConversationId = conversationId!;
@@ -170,7 +157,7 @@ export async function POST(request: NextRequest) {
     ];
 
     await env.SESSION_KV.put(key, JSON.stringify(updatedHistory), {
-      expirationTtl: 86400
+      expirationTtl: 18000
     });
 
     const response = NextResponse.json({ reply, remainingQuestions });
@@ -180,7 +167,7 @@ export async function POST(request: NextRequest) {
         secure: true,
         sameSite: "lax",
         path: "/",
-        maxAge: 86400
+        maxAge: 18000
       });
     }
     return response;

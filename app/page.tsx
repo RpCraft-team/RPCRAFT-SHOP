@@ -8,7 +8,7 @@ type Product = {
   version: string; minecraft_versions: string[]; platform: string[]; category: string;
   icon_url: string | null; status: string; created_at: string; author_id: string; download_count?: number; rejection_reason?: string | null;
 };
-type Profile = { id: string; username: string; role: "owner" | "admin" | "seller" | "user" | "suspended"; is_premium?: number; premium_until?: string | null; avatar_url?: string | null; phone?: string | null };
+type Profile = { id: string; username: string; role: "owner" | "admin" | "seller" | "user" | "suspended"; is_premium?: number; subscription_tier?: "standard" | "premium" | "premium_plus"; premium_until?: string | null; avatar_url?: string | null; phone?: string | null };
 
 const money = (n: number, language: "fa" | "en") => new Intl.NumberFormat(language === "fa" ? "fa-IR" : "en-US").format(n) + (language === "fa" ? " تومان" : " Toman");
 
@@ -83,6 +83,8 @@ export default function Home() {
   });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [upgradeAnimationTier, setUpgradeAnimationTier] = useState<"premium" | "premium_plus" | null>(null);
+  const [upgradeAnimationPhase, setUpgradeAnimationPhase] = useState<"matrix" | "burst" | null>(null);
   const [rateLimitSeconds, setRateLimitSeconds] = useState(0);
   const [siteSettings, setSiteSettings] = useState({site_name:"RPCRAFT SHOP",site_description:"A marketplace for free and premium Minecraft plugins",support_telegram:"https://t.me/rpcraft_team",maintenance_mode:false});
   const [settingsLoading, setSettingsLoading] = useState(false);
@@ -92,6 +94,7 @@ export default function Home() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [accountMenu, setAccountMenu] = useState(false);
   const [premiumPurchaseOpen, setPremiumPurchaseOpen] = useState(false);
+  const [selectedPurchaseTier, setSelectedPurchaseTier] = useState<"premium" | "premium_plus">("premium");
   const [auth, setAuth] = useState({ username: "", email: "", phone: "", password: "" });
   const [ownerSetupToken, setOwnerSetupToken] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -101,6 +104,22 @@ export default function Home() {
   const [verificationCode, setVerificationCode] = useState("");
   const [form, setForm] = useState({ name: "", description: "", price: "0", version: "1.0.0", mc: "1.21.1", platform: "Paper,Spigot,Purpur", category: "ابزار", free: true, file: null as File | null, iconFile: null as File | null });
 
+
+  useEffect(() => {
+    if (!profile || profile.role === "owner") return;
+    let cancelled = false;
+    fetch("/api/profile/upgrade-animation", { method: "POST", credentials: "include" })
+      .then(async response => response.ok ? response.json() as Promise<{ pending?: boolean; tier?: string }> : null)
+      .then(data => {
+        if (cancelled || !data?.pending) return;
+        const tier = data.tier === "premium_plus" ? "premium_plus" : data.tier === "premium" ? "premium" : null;
+        if (!tier) return;
+        setUpgradeAnimationTier(tier);
+        setUpgradeAnimationPhase("matrix");
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [profile?.id, profile?.role]);
 
   const configured = true;
 
@@ -442,20 +461,21 @@ export default function Home() {
     }
   }, [panel, profile?.id, profile?.role, myPermissions.can_review_products, myPermissions.can_review_sellers, myPermissions.can_handle_reports, myPermissions.can_manage_users]);
 
-  async function toggleUserPremium(user: Profile) {
+  async function setUserSubscription(user: Profile, subscriptionTier: "standard" | "premium" | "premium_plus") {
     setBusy(true);
     try {
-      const isPremium = user.is_premium !== 1;
       await api("/api/owner/users", {
         method: "PATCH",
-        body: JSON.stringify({ userId: user.id, isPremium })
+        body: JSON.stringify({ userId: user.id, subscriptionTier })
       });
       await loadAdmins();
       await loadOrdinaryUsers();
       await loadSellerUsers();
-      setNotice(isPremium
-        ? t("اشتراک Premium برای ۳۰ روز فعال شد.", "Premium activated for 30 days.")
-        : t("اشتراک Premium لغو شد.", "Premium subscription deactivated."));
+      setNotice(subscriptionTier === "standard"
+        ? t("اشتراک کاربر به Standard تغییر کرد.", "User subscription changed to Standard.")
+        : subscriptionTier === "premium"
+          ? t("اشتراک Premium برای ۳۰ روز فعال شد.", "Premium activated for 30 days.")
+          : t("اشتراک Premium+ برای ۳۰ روز فعال شد.", "Premium+ activated for 30 days."));
     } catch (e: any) {
       setNotice(e.message);
     } finally {
@@ -784,30 +804,43 @@ export default function Home() {
         <h2>{t("انتخاب پلن اشتراک","Choose Your Membership")}</h2>
         <div className="premium-plans">
           <section className="premium-plan">
-            <h3>{t("استاندارد","Standard")}</h3>
+            <h3>STANDARD</h3>
             <strong>{t("رایگان","Free")}</strong>
-            <p>{t("ثبت حداکثر ۳ پلاگین در روز","Up to 3 plugin uploads per day")}</p>
-            <p>{t("امکان انتشار پلاگین رایگان","Free plugin publishing")}</p>
-            <p>{t("محدودیت استفاده از ابزارهای RP AI","RP AI usage limits")}</p>
+            <p>{t("۴ آپلود پلاگین در هر ۷ روز","4 plugin uploads per 7 days")}</p>
+            <p>{t("۲ تصویر RP AI در روز","2 RP AI images per day")}</p>
+            <p>{t("۱۵ پرسش متوالی؛ سپس ۲۰ دقیقه وقفه","15 consecutive questions, then a 20-minute cooldown")}</p>
+            <p>{t("فقط انتشار پلاگین رایگان","Free plugins only")}</p>
+            <p>{t("بدون امکان آپلود آواتار","No profile picture uploads")}</p>
             <span className="plan-current">{t("پلن پایه","Basic plan")}</span>
           </section>
           <section className="premium-plan premium-plan-featured">
             <h3>◆ PREMIUM</h3>
             <strong>{t("۲۰۰٬۰۰۰ تومان","200,000 Toman")}<small>{t(" / ماه"," / month")}</small></strong>
-            <p>{t("آپلود پلاگین بدون محدودیت روزانه","No daily plugin upload limit")}</p>
-            <p>{t("امکان انتشار پلاگین پولی","Paid plugin publishing")}</p>
-            <p>{t("تصاویر نامحدود در RP AI و بدون وقفه چت","Unlimited RP AI images and no chat cooldown")}</p>
-            <p>{t("نشان الماس آبی و پروفایل Premium","Blue diamond badge and Premium profile")}</p>
-            <button className="premium-buy-button" onClick={()=>setPremiumPurchaseOpen(true)}>🛒 {t("خرید اشتراک Premium","Purchase Premium")}</button>
+            <p>{t("۱۰ آپلود پلاگین در هر ۷ روز","10 plugin uploads per 7 days")}</p>
+            <p>{t("۳۰ تصویر RP AI در روز","30 RP AI images per day")}</p>
+            <p>{t("۱۰۰ پرسش متوالی؛ سپس ۲۰ دقیقه وقفه","100 consecutive questions, then a 20-minute cooldown")}</p>
+            <p>{t("انتشار پلاگین پولی و رایگان","Paid and free plugin publishing")}</p>
+            <p>{t("آپلود آواتار و نشان الماس آبی","Profile picture uploads and blue diamond badge")}</p>
+            <button className="premium-buy-button" onClick={()=>{setSelectedPurchaseTier("premium");setPremiumPurchaseOpen(true);}}>🛒 {t("خرید اشتراک Premium","Purchase Premium")}</button>
+          </section>
+          <section className="premium-plan">
+            <h3>💎 PREMIUM+</h3>
+            <strong>{t("۵۰۰٬۰۰۰ تومان","500,000 Toman")}<small>{t(" / ماه"," / month")}</small></strong>
+            <p>{t("۱۵ آپلود پلاگین در هر ۷ روز","15 plugin uploads per 7 days")}</p>
+            <p>{t("۲۰۰ تصویر RP AI در روز","200 RP AI images per day")}</p>
+            <p>{t("چت RP AI بدون محدودیت تعداد پرسش","Unlimited RP AI questions")}</p>
+            <p>{t("انتشار پلاگین پولی و رایگان","Paid and free plugin publishing")}</p>
+            <p>{t("آپلود آواتار و نشان الماس سبز","Profile picture uploads and green diamond badge")}</p>
+            <button className="premium-buy-button" onClick={()=>{setSelectedPurchaseTier("premium_plus");setPremiumPurchaseOpen(true);}}>💎 {t("خرید اشتراک Premium+","Purchase Premium+")}</button>
           </section>
         </div>
         <p className="form-hint">{t("فعال‌سازی اشتراک پس از هماهنگی و تأیید پرداخت توسط فروشنده انجام می‌شود.","Membership is activated after contacting the seller and confirming payment.")}</p>
         {premiumPurchaseOpen && <div className="premium-purchase-overlay" onClick={()=>setPremiumPurchaseOpen(false)}>
           <div className="premium-purchase-panel" onClick={e=>e.stopPropagation()}>
             <button className="close" onClick={()=>setPremiumPurchaseOpen(false)}><X/></button>
-            <div className="eyebrow">◆ PREMIUM UPGRADE</div>
-            <h2>{t("خرید اشتراک Premium","Purchase Premium")}</h2>
-            <strong>{t("۲۰۰٬۰۰۰ تومان برای یک ماه","200,000 Toman for one month")}</strong>
+            <div className="eyebrow">{selectedPurchaseTier === "premium_plus" ? "💎 PREMIUM+ UPGRADE" : "◆ PREMIUM UPGRADE"}</div>
+            <h2>{selectedPurchaseTier === "premium_plus" ? t("خرید اشتراک Premium+","Purchase Premium+") : t("خرید اشتراک Premium","Purchase Premium")}</h2>
+            <strong>{selectedPurchaseTier === "premium_plus" ? t("۵۰۰٬۰۰۰ تومان برای یک ماه","500,000 Toman for one month") : t("۲۰۰٬۰۰۰ تومان برای یک ماه","200,000 Toman for one month")}</strong>
             <p>{t("برای هماهنگی خرید، از طریق یکی از راه‌های زیر با فروشنده تماس بگیرید:","Contact the seller through one of the following channels:")}</p>
             <a className="premium-contact telegram" href="https://t.me/PR_SPEED" target="_blank" rel="noreferrer">Telegram · @PR_SPEED</a>
             <a className="premium-contact rubika" href="https://rubika.ir/PR_SPEED" target="_blank" rel="noreferrer">Rubika · @PR_SPEED</a>
@@ -830,8 +863,8 @@ export default function Home() {
       <div className="upload-progress"><div className="upload-progress-track"><div style={{width:`${(uploadStep+1)*33.333}%`}}/></div><div className="upload-steps"><span className={uploadStep>=0?"active":""}>{t("۱. مشخصات","1. Details")}</span><span className={uploadStep>=1?"active":""}>{t("۲. نسخه و قیمت","2. Version & Price")}</span><span className={uploadStep>=2?"active":""}>{t("۳. فایل پلاگین","3. Plugin File")}</span></div></div>
       <form className="form-grid" onSubmit={submitProduct}>
       {uploadStep===0 && <><label>{t("نام پلاگین","Plugin Name")}<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder={t("نام پلاگین","Plugin Name")}/></label><label>{t("دسته‌بندی","Category")}<input required value={form.category} onChange={e=>setForm({...form,category:e.target.value})} placeholder={t("مثلاً ابزار، اقتصاد، مدیریت","e.g. Tools, Economy, Management")}/></label><label className="span-two">{t("توضیحات کامل پلاگین","Full Plugin Description")}<textarea required rows={5} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder={t("امکانات و ویژگی‌های پلاگین را توضیح بده...","Describe the plugin features and functionality...")}/></label><button type="button" className="btn primary span-two" onClick={()=>{if(!form.name.trim()||!form.category.trim()||!form.description.trim()){setNotice(t("لطفاً تمام مشخصات این مرحله را تکمیل کن.","Please complete all fields in this step."));return;}setNotice("");setUploadStep(1);}}>{t("مرحله بعدی","Next Step")}</button></>}
-      {uploadStep===1 && <><label>{t("نسخه پلاگین","Plugin Version")}<input required value={form.version} onChange={e=>setForm({...form,version:e.target.value})} placeholder="1.0.0"/></label><label>{t("نسخه‌های ماینکرفت","Minecraft Versions")}<input required value={form.mc} onChange={e=>setForm({...form,mc:e.target.value})} placeholder="1.21.1, 1.21.4"/></label><label className="span-two">{t("پلتفرم‌های پشتیبانی‌شده","Supported Platforms")}<input value={form.platform} onChange={e=>setForm({...form,platform:e.target.value})} placeholder="Paper, Spigot, Purpur"/></label><label className="check-label"><input type="checkbox" checked={form.free} onChange={e=>setForm({...form,free:e.target.checked})}/> {t("پلاگین رایگان است","This is a free plugin")}</label>{!form.free&&<label>{t("قیمت به تومان","Price in Toman")}<input type="number" min="1000" required value={form.price} onChange={e=>setForm({...form,price:e.target.value})}/></label>}<div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(0)}>{t("مرحله قبل","Previous Step")}</button><button type="button" className="btn primary" onClick={()=>{if(!form.version.trim()||!form.mc.trim()||(!form.free&&Number(form.price)<1000)){setNotice(t("اطلاعات نسخه و قیمت را بررسی کن.","Please check the version and price details."));return;}setNotice("");setUploadStep(2);}}>{t("مرحله بعدی","Next Step")}</button></div></>}
-      {uploadStep===2 && <><div className="span-two upload-file-panel"><UploadCloud size={34}/><b>{t("آیکون اختصاصی پلاگین (اختیاری)","Custom Plugin Icon (Optional)")}</b><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e=>setForm({...form,iconFile:e.target.files?.[0]||null})}/>{form.iconFile&&<small>{t("آیکون: ","Icon: ")}{form.iconFile.name}</small>}<b>{t("فایل اصلی پلاگین را انتخاب کن","Select the Main Plugin File")}</b><p>{t("فقط فایل JAR با حداکثر حجم ۱۰۰ مگابایت","JAR files only, up to 100 MB")}</p><input type="file" accept=".jar,application/java-archive" required onChange={e=>setForm({...form,file:e.target.files?.[0]||null})}/>{form.file&&<small>{t("فایل انتخاب‌شده: ","Selected file: ")}{form.file.name}</small>}</div><div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(1)}>{t("مرحله قبل","Previous Step")}</button><button type="submit" className="btn primary" disabled={busy||!form.file}>{busy?t("در حال ارسال...","Uploading..."):t("ارسال برای بررسی","Submit for Review")}</button></div></>}
+      {uploadStep===1 && <><label>{t("نسخه پلاگین","Plugin Version")}<input required value={form.version} onChange={e=>setForm({...form,version:e.target.value})} placeholder="1.0.0"/></label><div className="span-two"><label>{t("نسخه‌های ماینکرفت","Minecraft Versions")}</label><div className="upload-multi-select">{["1.20","1.20.1","1.20.2","1.20.3","1.20.4","1.20.5","1.20.6","1.21","1.21.1","1.21.2","1.21.3","1.21.4","1.21.5","1.21.6","1.21.7","1.21.8","1.21.9","1.21.10","1.21.11"].map(v=><label key={v} className="upload-choice"><input type="checkbox" checked={form.mc.split(",").includes(v)} onChange={e=>setForm({...form,mc:e.target.checked?[...form.mc.split(",").filter(Boolean),v].join(","):form.mc.split(",").filter(x=>x!==v).join(",")})}/>{v}</label>)}</div></div><div className="span-two"><label>{t("پلتفرم‌های پشتیبانی‌شده","Supported Platforms")}</label><div className="upload-platform-select">{["Paper","Spigot","Purpur","Bukkit"].map(v=><label key={v} className="upload-choice"><input type="checkbox" checked={form.platform.split(",").includes(v)} onChange={e=>setForm({...form,platform:e.target.checked?[...form.platform.split(",").filter(Boolean),v].join(","):form.platform.split(",").filter(x=>x!==v).join(",")})}/>{v}</label>)}</div></div><div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(0)}>{t("مرحله قبل","Previous Step")}</button><button type="button" className="btn primary" onClick={()=>{if(!form.version.trim()||!form.mc.split(",").filter(Boolean).length||!form.platform.split(",").filter(Boolean).length){setNotice(t("نسخه ماینکرفت، حداقل یک پلتفرم و قیمت معتبر را انتخاب کن.","Select at least one Minecraft version and platform, and enter a valid price."));return;}setNotice("");setUploadStep(2);}}>{t("مرحله بعدی","Next Step")}</button></div></>}
+      {uploadStep===2 && <><div className="span-two upload-paid-panel"><label className="paid-toggle"><input type="checkbox" checked={form.free} onChange={e=>setForm({...form,free:e.target.checked})}/><span className="paid-cart" aria-hidden="true">🛒</span><span>{form.free?t("پلاگین رایگان است","This is a free plugin"):t("پلاگین پولی است","This is a paid plugin")}</span></label>{!form.free&&<label>{t("قیمت به تومان","Price in Toman")}<input type="number" min="1000" required value={form.price} onChange={e=>setForm({...form,price:e.target.value})}/></label>}</div><div className="span-two upload-file-panel"><UploadCloud size={34}/><b>{t("آیکون اختصاصی پلاگین (اختیاری)","Custom Plugin Icon (Optional)")}</b><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e=>setForm({...form,iconFile:e.target.files?.[0]||null})}/>{form.iconFile&&<small>{t("آیکون: ","Icon: ")}{form.iconFile.name}</small>}<b>{t("فایل اصلی پلاگین را انتخاب کن","Select the Main Plugin File")}</b><p>{t("فقط فایل JAR با حداکثر حجم ۱۰۰ مگابایت","JAR files only, up to 100 MB")}</p><input type="file" accept=".jar,application/java-archive" required onChange={e=>setForm({...form,file:e.target.files?.[0]||null})}/>{form.file&&<small>{t("فایل انتخاب‌شده: ","Selected file: ")}{form.file.name}</small>}</div><div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(1)}>{t("مرحله قبل","Previous Step")}</button><button type="submit" className="btn primary" disabled={busy||!form.file}>{busy?t("در حال ارسال...","Uploading..."):t("ارسال برای بررسی","Submit for Review")}</button></div></>}
       </form></>}
       {panel==="profile" && <><div className="eyebrow">{t("حساب کاربری","ACCOUNT")}</div><h2>{t("تنظیمات پروفایل","Profile Settings")}</h2><div className="profile-settings-card"><div className="profile-avatar">{profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full rounded-full object-cover"/> : (profile?.username || "U").slice(0,1).toUpperCase()}</div><div><b>{profile?.username}</b><p className="form-hint">{t("عکس و اطلاعات حساب خود را از این قسمت مدیریت کن.","Manage your account picture and information here.")}</p></div></div><form className="form-grid" onSubmit={saveProfile}><label>{t("نام کاربری","Username")}<input required minLength={3} maxLength={24} pattern="[A-Za-z0-9]+" value={profileForm.username} onChange={e=>setProfileForm({...profileForm,username:e.target.value})}/><small className="form-hint">{t("۳ تا ۲۴ حرف انگلیسی یا عدد؛ بدون فاصله","3–24 English letters or numbers; no spaces")}</small></label><label>{t("شماره تلفن همراه","Phone Number")}<input required type="tel" value={profileForm.phone} onChange={e=>setProfileForm({...profileForm,phone:e.target.value})} placeholder="+989123456789"/><small className="form-hint">{t("همراه با کد کشور وارد کن.","Include your country code.")}</small></label><label className="span-two">{t("عکس پروفایل جدید","New Profile Picture")}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e=>setAvatarFile(e.target.files?.[0] || null)}/><small className="form-hint">{t("PNG، JPG، GIF یا WebP؛ حداکثر ۵ مگابایت","PNG, JPG, GIF or WebP; maximum 5 MB")}</small></label>{avatarFile && <p className="form-hint span-two">{avatarFile.name} · {(avatarFile.size/1024/1024).toFixed(2)} MB</p>}<div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setPanel("none")}>{t("بازگشت","Back")}</button><button type="submit" className="btn primary" disabled={busy}>{busy?t("در حال ذخیره...","Saving..."):t("ذخیره تغییرات پروفایل","Save Profile Changes")}</button></div></form></>}
       {panel==="settings" && <><div className="eyebrow">{t("بخش خصوصی مالک","PRIVATE OWNER AREA")}</div><h2>{t("تنظیمات مالک سایت","Site Owner Settings")}</h2><div className="owner-warning"><ShieldCheck/> {t("این بخش فقط برای حساب Owner قابل ویرایش است.","Only the Owner account can edit this section.")}</div>{settingsLoading ? <p className="form-hint">{t("در حال دریافت تنظیمات...","Loading settings...")}</p> : <form className="form-grid" onSubmit={e=>{e.preventDefault();saveSiteSettings();}}><label className="span-two">{t("نام فروشگاه","Store Name")}<input required maxLength={100} value={siteSettings.site_name} onChange={e=>setSiteSettings({...siteSettings,site_name:e.target.value})}/></label><label className="span-two">{t("توضیحات فروشگاه","Store Description")}<textarea rows={3} maxLength={500} value={siteSettings.site_description} onChange={e=>setSiteSettings({...siteSettings,site_description:e.target.value})}/></label><label className="span-two">{t("لینک تلگرام پشتیبانی","Support Telegram Link")}<input type="url" value={siteSettings.support_telegram} onChange={e=>setSiteSettings({...siteSettings,support_telegram:e.target.value})} placeholder="https://t.me/rpcraft_team"/></label><label className="check-label span-two"><input type="checkbox" checked={siteSettings.maintenance_mode} onChange={e=>setSiteSettings({...siteSettings,maintenance_mode:e.target.checked})}/> {t("فعال‌سازی حالت تعمیرات سایت","Enable Maintenance Mode")}</label><p className="form-hint span-two">{t("در حالت تعمیرات فقط Owner و Admin به سایت دسترسی دارند.","During maintenance, only Owner and Admin can access the site.")}</p><button className="btn primary span-two" type="submit" disabled={busy}>{busy?t("در حال ذخیره...","Saving..."):t("ذخیره تنظیمات","Save Settings")}</button></form>}</>}
@@ -864,7 +897,7 @@ export default function Home() {
           </div>)}</div> : <p className="form-hint">{t("درخواست بازیابی در انتظاری وجود ندارد.","No pending password reset requests.")}</p>}
         </>}
         {adminSection==="admins" && profile?.role==="owner" ? <><div className="owner-warning"><ShieldCheck/> {t("مدیریت حساب‌ها و سطح دسترسی مدیران فقط در اختیار Owner است.","Only the Owner can manage accounts and administrator permissions.")}</div><h3>{t("مدیران فعال (","Active Admins (")}{adminUsers.length})</h3>
-          {adminUsers.length ? <div className="settings-list">{adminUsers.filter(u=>(u.username+" "+u.id).toLowerCase().includes(ownerUserSearch.toLowerCase())).map(admin=><div key={admin.id}><b>{admin.username} {admin.is_premium === 1 ? "◆ Premium" : ""}</b><span>{t("شناسه: ","ID: ")}{admin.id}</span><button className={admin.is_premium === 1 ? "btn outline small" : "btn primary small"} disabled={busy} onClick={()=>toggleUserPremium(admin)}>{admin.is_premium === 1 ? t("لغو Premium","Deactivate Premium") : t("فعال‌سازی Premium","Activate Premium")}</button><button className="btn outline small" onClick={()=>loadAdminPermissions(admin.id)}>{t("تنظیم مجوزها","Manage Permissions")}</button><button className="btn outline small" disabled={busy} onClick={()=>demoteAdmin(admin.id)}>{t("لغو دسترسی Admin","Remove Admin Access")}</button></div>)}</div> : <p className="form-hint">{t("هنوز مدیری اضافه نشده است.","No administrators have been added yet.")}</p>}
+          {adminUsers.length ? <div className="settings-list">{adminUsers.filter(u=>(u.username+" "+u.id).toLowerCase().includes(ownerUserSearch.toLowerCase())).map(admin=><div key={admin.id}><b>{admin.username} {admin.role === "admin" ? "🔴 Admin" : ""} {admin.is_premium === 1 ? (admin.subscription_tier === "premium_plus" ? "💎 Premium+" : "◆ Premium") : ""}</b><span>{t("شناسه: ","ID: ")}{admin.id}</span><select className="btn outline small" disabled={busy} value={admin.subscription_tier || (admin.is_premium === 1 ? "premium" : "standard")} onChange={e=>setUserSubscription(admin, e.target.value as "standard" | "premium" | "premium_plus")}><option value="standard">Standard</option><option value="premium">◆ Premium</option><option value="premium_plus">💎 Premium+</option></select><button className="btn outline small" onClick={()=>loadAdminPermissions(admin.id)}>{t("تنظیم مجوزها","Manage Permissions")}</button><button className="btn outline small" disabled={busy} onClick={()=>demoteAdmin(admin.id)}>{t("لغو دسترسی Admin","Remove Admin Access")}</button></div>)}</div> : <p className="form-hint">{t("هنوز مدیری اضافه نشده است.","No administrators have been added yet.")}</p>}
           {selectedAdmin && <div className="settings-list"><h3>{t("مجوزهای مدیر انتخاب‌شده","Selected Admin Permissions")}</h3>
             <label><input type="checkbox" checked={adminPermissions.can_review_products} onChange={e=>setAdminPermissions({...adminPermissions,can_review_products:e.target.checked})}/> {t("بررسی و تأیید پلاگین‌ها","Review and Approve Plugins")}</label>
             <label><input type="checkbox" checked={adminPermissions.can_review_sellers} onChange={e=>setAdminPermissions({...adminPermissions,can_review_sellers:e.target.checked})}/> {t("بررسی درخواست فروشندگی","Review Seller Applications")}</label>
@@ -874,11 +907,11 @@ export default function Home() {
             <button className="btn primary small" disabled={busy} onClick={saveAdminPermissions}>{t("ذخیره مجوزها","Save Permissions")}</button>
           </div>}
           <h3>{t("فروشندگان (","Sellers (")}{sellerUsers.length})</h3>
-          {sellerUsers.length ? <div className="settings-list">{sellerUsers.filter(u=>(u.username+" "+u.id).toLowerCase().includes(ownerUserSearch.toLowerCase())).map(seller=><div key={seller.id}><b>{seller.username} {seller.is_premium === 1 ? "◆ Premium" : ""}</b><span>{t("شناسه: ","ID: ")}{seller.id}</span><button className={seller.is_premium === 1 ? "btn outline small" : "btn primary small"} disabled={busy} onClick={()=>toggleUserPremium(seller)}>{seller.is_premium === 1 ? t("لغو Premium","Deactivate Premium") : t("فعال‌سازی Premium","Activate Premium")}</button><button className="btn outline small" disabled={busy} onClick={async()=>{if(!confirm(t("دسترسی فروشندگی این کاربر لغو شود؟","Revoke this seller's access?")))return;try{await api("/api/owner/users",{method:"PATCH",body:JSON.stringify({userId:seller.id,role:"user"})});await loadSellerUsers();await loadOrdinaryUsers();setNotice(t("دسترسی فروشندگی لغو شد.","Seller access revoked."));}catch(e:any){setNotice(e.message);}}}>{t("لغو فروشندگی","Revoke Seller")}</button><button className="btn primary small" disabled={busy} onClick={()=>promoteAdmin(seller.id)}>{t("ارتقا به Admin","Promote to Admin")}</button></div>)}</div> : <p className="form-hint">{t("فروشنده‌ای برای نمایش وجود ندارد.","No sellers to display.")}</p>}
+          {sellerUsers.length ? <div className="settings-list">{sellerUsers.filter(u=>(u.username+" "+u.id).toLowerCase().includes(ownerUserSearch.toLowerCase())).map(seller=><div key={seller.id}><b>{seller.username} {seller.is_premium === 1 ? (seller.subscription_tier === "premium_plus" ? "💎 Premium+" : "◆ Premium") : ""}</b><span>{t("شناسه: ","ID: ")}{seller.id}</span><select className="btn outline small" disabled={busy} value={seller.subscription_tier || (seller.is_premium === 1 ? "premium" : "standard")} onChange={e=>setUserSubscription(seller, e.target.value as "standard" | "premium" | "premium_plus")}><option value="standard">Standard</option><option value="premium">◆ Premium</option><option value="premium_plus">💎 Premium+</option></select><button className="btn outline small" disabled={busy} onClick={async()=>{if(!confirm(t("دسترسی فروشندگی این کاربر لغو شود؟","Revoke this seller's access?")))return;try{await api("/api/owner/users",{method:"PATCH",body:JSON.stringify({userId:seller.id,role:"user"})});await loadSellerUsers();await loadOrdinaryUsers();setNotice(t("دسترسی فروشندگی لغو شد.","Seller access revoked."));}catch(e:any){setNotice(e.message);}}}>{t("لغو فروشندگی","Revoke Seller")}</button><button className="btn primary small" disabled={busy} onClick={()=>promoteAdmin(seller.id)}>{t("ارتقا به Admin","Promote to Admin")}</button></div>)}</div> : <p className="form-hint">{t("فروشنده‌ای برای نمایش وجود ندارد.","No sellers to display.")}</p>}
           <h3>{t("حساب‌های تعلیق‌شده (","Suspended Accounts (")}{suspendedUsers.length})</h3>
           {suspendedUsers.filter(u=>(u.username+" "+u.id).toLowerCase().includes(ownerUserSearch.toLowerCase())).length ? <div className="settings-list">{suspendedUsers.filter(u=>(u.username+" "+u.id).toLowerCase().includes(ownerUserSearch.toLowerCase())).map(user=><div key={user.id}><b>{user.username}</b><span>{t("شناسه: ","ID: ")}{user.id}</span><button className="btn primary small" disabled={busy} onClick={async()=>{try{await api("/api/owner/users",{method:"PATCH",body:JSON.stringify({userId:user.id,role:"user"})});await loadSuspendedUsers();await loadOrdinaryUsers();setNotice(t("حساب با موفقیت فعال شد.","Account successfully restored."));}catch(e:any){setNotice(e.message);}}}>{t("رفع تعلیق و فعال‌سازی","Restore Account")}</button></div>)}</div> : <p className="form-hint">{t("حساب تعلیق‌شده‌ای وجود ندارد.","No suspended accounts.")}</p>}
           <h3>{t("کاربران عادی (","Regular Users (")}{ordinaryUsers.length})</h3>
-          {ordinaryUsers.length ? <div className="settings-list">{ordinaryUsers.filter(u=>(u.username+" "+u.id).toLowerCase().includes(ownerUserSearch.toLowerCase())).map(user=><div key={user.id}><b>{user.username} {user.is_premium === 1 ? "◆ Premium" : ""}</b><span>{t("شناسه: ","ID: ")}{user.id}</span><button className={user.is_premium === 1 ? "btn outline small" : "btn primary small"} disabled={busy} onClick={()=>toggleUserPremium(user)}>{user.is_premium === 1 ? t("لغو Premium","Deactivate Premium") : t("فعال‌سازی Premium","Activate Premium")}</button><button className="btn primary small" disabled={busy} onClick={()=>promoteAdmin(user.id)}>{t("ارتقا به Admin","Promote to Admin")}</button><button className="btn outline small" disabled={busy} onClick={async()=>{if(!confirm(t("این حساب تعلیق شود؟","Suspend this account?")))return;try{await api("/api/owner/users",{method:"PATCH",body:JSON.stringify({userId:user.id,role:"suspended"})});await loadOrdinaryUsers();setNotice(t("حساب تعلیق شد.","Account suspended."));}catch(e:any){setNotice(e.message);}}}>{t("تعلیق حساب","Suspend Account")}</button></div>)}</div> : <p className="form-hint">{t("کاربر عادی برای نمایش وجود ندارد.","No regular users to display.")}</p>}
+          {ordinaryUsers.length ? <div className="settings-list">{ordinaryUsers.filter(u=>(u.username+" "+u.id).toLowerCase().includes(ownerUserSearch.toLowerCase())).map(user=><div key={user.id}><b>{user.username} {user.is_premium === 1 ? (user.subscription_tier === "premium_plus" ? "💎 Premium+" : "◆ Premium") : ""}</b><span>{t("شناسه: ","ID: ")}{user.id}</span><select className="btn outline small" disabled={busy} value={user.subscription_tier || (user.is_premium === 1 ? "premium" : "standard")} onChange={e=>setUserSubscription(user, e.target.value as "standard" | "premium" | "premium_plus")}><option value="standard">Standard</option><option value="premium">◆ Premium</option><option value="premium_plus">💎 Premium+</option></select><button className="btn primary small" disabled={busy} onClick={()=>promoteAdmin(user.id)}>{t("ارتقا به Admin","Promote to Admin")}</button><button className="btn outline small" disabled={busy} onClick={async()=>{if(!confirm(t("این حساب تعلیق شود؟","Suspend this account?")))return;try{await api("/api/owner/users",{method:"PATCH",body:JSON.stringify({userId:user.id,role:"suspended"})});await loadOrdinaryUsers();setNotice(t("حساب تعلیق شد.","Account suspended."));}catch(e:any){setNotice(e.message);}}}>{t("تعلیق حساب","Suspend Account")}</button></div>)}</div> : <p className="form-hint">{t("کاربر عادی برای نمایش وجود ندارد.","No regular users to display.")}</p>}
         </> : null}
         {adminSection==="products" && (profile?.role==="owner" || profile?.role==="admin") && <>
           <h3>{t("محصولات در انتظار بررسی (","Products Awaiting Review (")}{pendingProducts.length})</h3>

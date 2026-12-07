@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Package, Download } from "lucide-react";
 
-type Creator = { id: string; username: string; role: string; is_premium: number };
+type Creator = { id: string; username: string; role: string; is_premium: number; subscription_tier?: "standard" | "premium" | "premium_plus" };
 type Product = {
   id: string;
   name: string;
@@ -137,7 +137,11 @@ export default function CreatorProfilePage() {
         <div className="profile-avatar">{creator.username.slice(0, 1).toUpperCase()}</div>
         <div>
           <div className="eyebrow">RPCRAFT CREATOR PROFILE</div>
-          <h1>{creator.role === "owner" ? "RpCraft" : creator.username}{" "}{creator.role !== "owner" && Boolean(creator.is_premium) && <span className="profile-premium-diamond" title="Premium">◆</span>}</h1>
+          <h1>{creator.role === "owner" ? "RpCraft" : creator.username}{" "}
+              {creator.role === "admin" && <span className="profile-admin-badge" title="Admin">ADMIN</span>}
+              {creator.role !== "owner" && creator.is_premium === 1 && creator.subscription_tier === "premium" && <span className="profile-premium-diamond" title="Premium">◆ PREMIUM</span>}
+              {creator.role !== "owner" && creator.is_premium === 1 && creator.subscription_tier === "premium_plus" && <span className="profile-premium-plus-badge" title="Premium+">💎 PREMIUM+</span>}
+            </h1>
           <p>{t("عضو جامعه سازندگان RPCRAFT SHOP", "Member of the RPCRAFT SHOP creator community")}</p>
           <span className="profile-role">{creator.role === "owner" ? "OWNER" : roleLabel(creator.role)}</span>
         </div>

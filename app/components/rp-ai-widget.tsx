@@ -169,10 +169,15 @@ export default function RPAIWidget() {
 
           {remaining !== null && (
             <div className="rpai-quota">
-              {fa ? `سؤال باقی‌مانده: ${remaining} از ۱۵` : `Questions remaining: ${remaining} of 15`}
+              {fa ? `سؤال باقی‌مانده: ${remaining}` : `Questions remaining: ${remaining}`}
             </div>
           )}
 
+          <div className="rpai-plan-limits">
+            <small>{fa ? "Standard: روزانه ۲ تصویر، ۱۵ پرسش متوالی؛ سپس ۲۰ دقیقه وقفه." : "Standard: 2 images daily, 15 consecutive questions, then a 20-minute cooldown."}</small>
+            <small>{fa ? "Premium: روزانه ۳۰ تصویر، ۱۰۰ پرسش متوالی؛ سپس ۲۰ دقیقه وقفه." : "Premium: 30 images daily, 100 consecutive questions, then a 20-minute cooldown."}</small>
+            <small>{fa ? "Premium+: روزانه ۲۰۰ تصویر و گفت‌وگوی بدون محدودیت تعداد پرسش." : "Premium+: 200 images daily and unlimited chat questions."}</small>
+          </div>
           {error && <div className="rpai-error">{error}</div>}
 
           <form className="rpai-form" onSubmit={sendMessage}>
@@ -200,8 +205,12 @@ export default function RPAIWidget() {
               {imageLoading && <div className="rpai-image-loading">{fa ? "در حال خلق تصویر..." : "Creating your image..."}</div>}
               {imageError && <div className="rpai-error">{imageError}</div>}
               {generatedImage && <img className="rpai-generated-image" src={generatedImage} alt="RP AI generated artwork" />}
-              {remainingImages !== null && <div className="rpai-quota">{fa ? `تصویر باقی‌مانده امروز: ${remainingImages} از ۲` : `Images remaining today: ${remainingImages} of 2`}</div>}
-              <small>{fa ? "حساب عادی: روزانه ۲ تصویر؛ Premium و Owner: نامحدود." : "Standard: 2 images daily; Premium and Owner: unlimited."}</small>
+              {remainingImages !== null && <div className="rpai-quota">{fa ? `تصویر باقی‌مانده امروز: ${remainingImages}` : `Images remaining today: ${remainingImages}`}</div>}
+              <div className="rpai-plan-limits">
+                  <small>{fa ? "Standard: روزانه ۲ تصویر" : "Standard: 2 images daily"}</small>
+                  <small>{fa ? "Premium: روزانه ۳۰ تصویر" : "Premium: 30 images daily"}</small>
+                  <small>{fa ? "Premium+: روزانه ۲۰۰ تصویر" : "Premium+: 200 images daily"}</small>
+                </div>
             </div>
           </>}
         </section>

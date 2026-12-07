@@ -21,6 +21,21 @@ export async function POST(request: NextRequest) {
     const token = request.cookies.get("rpcraft_session")?.value;
     const user = token ? await getSessionUser(token) : null;
     if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    const env = await getShopEnv();
+    if (user.role !== "owner") {
+      const account = await env.DB.prepare(`
+        SELECT subscription_tier,
+          CASE WHEN is_premium = 1 AND (premium_until IS NULL OR premium_until > CURRENT_TIMESTAMP)
+          THEN 1 ELSE 0 END AS active_premium
+        FROM profiles WHERE id = ?
+      `).bind(user.id).first<{ subscription_tier: string; active_premium: number }>();
+      const tier = account?.active_premium ? account.subscription_tier : "standard";
+      if (tier !== "premium" && tier !== "premium_plus") {
+        return NextResponse.json({
+          error: "Profile picture uploads require Premium or Premium+."
+        }, { status: 403 });
+      }
+    }
 
     const form = await request.formData();
     const file = form.get("file");
@@ -33,7 +48,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Only valid PNG, JPEG, GIF, or WebP images are allowed." }, { status: 400 });
     }
 
-    const env = await getShopEnv();
     if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
       return NextResponse.json({ error: "Storage service is not configured." }, { status: 503 });
     }

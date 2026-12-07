@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
   try {
     const token = request.cookies.get("rpcraft_session")?.value;
     const user = token ? await getSessionUser(token) : null;
-    if (!user || !["owner", "seller"].includes(user.role))
+    if (!user || !["owner", "seller", "admin"].includes(user.role))
       return NextResponse.json({ error: "Seller access required." }, { status: 403 });
     const env = await getShopEnv();
     const result = await env.DB.prepare(`
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest){
     const token = request.cookies.get("rpcraft_session")?.value;
     const user = token ? await getSessionUser(token) : null;
 
-    if (!user || !["owner", "seller"].includes(user.role)) {
+    if (!user || !["owner", "seller", "admin"].includes(user.role)) {
       return NextResponse.json({ error: "Seller access required." }, { status: 403 });
     }
 
@@ -66,29 +66,39 @@ export async function POST(request: NextRequest){
 
     const env = await getShopEnv();
 
+    let tier: "standard" | "premium" | "premium_plus" = "standard";
     if (user.role !== "owner") {
       const account = await env.DB.prepare(`
-        SELECT CASE
-          WHEN is_premium = 1 AND (premium_until IS NULL OR premium_until > CURRENT_TIMESTAMP)
-          THEN 1 ELSE 0
-        END AS is_premium
+        SELECT subscription_tier,
+          CASE WHEN is_premium = 1 AND (premium_until IS NULL OR premium_until > CURRENT_TIMESTAMP)
+          THEN 1 ELSE 0 END AS active_premium
         FROM profiles WHERE id = ?
-      `).bind(user.id).first<{ is_premium: number }>();
+      `).bind(user.id).first<{ subscription_tier: string; active_premium: number }>();
 
-      if (!account?.is_premium) {
-        const dailyUploads = await env.DB.prepare(`
-          SELECT COUNT(*) AS total FROM products
-          WHERE author_id = ? AND date(created_at) = date('now')
-        `).bind(user.id).first<{ total: number }>();
+      if (account?.active_premium) {
+        tier = account.subscription_tier === "premium_plus" ? "premium_plus" : "premium";
+      }
 
-        if (Number(dailyUploads?.total ?? 0) >= 3) {
-          return NextResponse.json({
-            error: "Standard accounts can submit up to 3 plugins per day. Upgrade to Premium for unlimited uploads."
-          }, { status: 429 });
-        }
+      if (user.role === "admin" && tier === "standard") {
+        return NextResponse.json({ error: "Plugin uploads require Premium or Premium+." }, { status: 403 });
+      }
+
+      if (!isFree && tier === "standard") {
+        return NextResponse.json({ error: "Paid plugins require Premium or Premium+." }, { status: 403 });
+      }
+
+      const weeklyLimit = tier === "premium_plus" ? 15 : tier === "premium" ? 10 : 4;
+      const uploads = await env.DB.prepare(`
+        SELECT COUNT(*) AS total FROM products
+        WHERE author_id = ? AND created_at >= datetime('now', '-7 days')
+      `).bind(user.id).first<{ total: number }>();
+
+      if (Number(uploads?.total ?? 0) >= weeklyLimit) {
+        return NextResponse.json({
+          error: `Your ${tier} plan allows ${weeklyLimit} plugin uploads per rolling 7 days.`
+        }, { status: 429 });
       }
     }
-
     const id = crypto.randomUUID();
     const status = user.role === "owner" ? "approved" : "pending";
 

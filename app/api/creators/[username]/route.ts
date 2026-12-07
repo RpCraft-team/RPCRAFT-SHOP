@@ -14,7 +14,7 @@ export async function GET(
     const env = await getShopEnv();
 
     const creator = await env.DB.prepare(`
-      SELECT p.id, CASE WHEN p.role = 'owner' THEN 'RpCraft' ELSE p.username END AS username, p.role, p.created_at, p.avatar_url,
+      SELECT p.id, CASE WHEN p.role = 'owner' THEN 'RpCraft' ELSE p.username END AS username, p.role, p.created_at, p.avatar_url, p.subscription_tier,
         CASE WHEN p.is_premium = 1 AND (p.premium_until IS NULL OR p.premium_until > CURRENT_TIMESTAMP) THEN 1 ELSE 0 END AS is_premium,
         COUNT(pr.id) AS plugin_count,
         COALESCE(SUM(pr.download_count), 0) AS total_downloads

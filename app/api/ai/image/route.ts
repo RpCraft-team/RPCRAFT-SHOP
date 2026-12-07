@@ -32,16 +32,41 @@ export async function POST(request: NextRequest) {
 
     const env = await getShopEnv();
     const account = await env.DB.prepare(`
-      SELECT CASE
-        WHEN is_premium = 1 AND
-          (premium_until IS NULL OR premium_until > CURRENT_TIMESTAMP)
-        THEN 1 ELSE 0
-      END AS is_premium
+      SELECT subscription_tier,
+        CASE WHEN is_premium = 1 AND (premium_until IS NULL OR premium_until > CURRENT_TIMESTAMP)
+        THEN 1 ELSE 0 END AS active_premium
       FROM profiles WHERE id = ?
-    `).bind(user.id).first<{ is_premium: number }>();
-
-    const unlimited = user.role === "owner" || account?.is_premium === 1;
+    `).bind(user.id).first<{ subscription_tier: string; active_premium: number }>();
+    const tier = account?.active_premium
+      ? (account.subscription_tier === "premium_plus" ? "premium_plus" : "premium")
+      : "standard";
+    if (user.role === "admin" && tier === "standard") {
+      return NextResponse.json({ error: "AI access requires Premium or Premium+." }, { status: 403 });
+    }
+    const unlimited = user.role === "owner";
+    const dailyLimit = tier === "premium_plus" ? 200 : tier === "premium" ? 30 : 2;
     let remainingImages: number | null = null;
+    if (!unlimited) {
+      const today = new Date().toISOString().slice(0, 10);
+      const quota = await env.DB.prepare(`
+        INSERT INTO ai_image_limits (user_id, image_date, image_count, updated_at)
+        VALUES (?, ?, 1, CURRENT_TIMESTAMP)
+        ON CONFLICT(user_id) DO UPDATE SET
+          image_count = CASE WHEN ai_image_limits.image_date = excluded.image_date
+            THEN ai_image_limits.image_count + 1 ELSE 1 END,
+          image_date = excluded.image_date,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE ai_image_limits.image_date <> excluded.image_date
+          OR ai_image_limits.image_count < ?
+        RETURNING image_count
+      `).bind(user.id, today, dailyLimit).first<{ image_count: number }>();
+      if (!quota) {
+        return NextResponse.json({
+          error: `You have reached your daily limit of ${dailyLimit} images. Upgrade your subscription for a higher limit.`
+        }, { status: 429 });
+      }
+      remainingImages = Math.max(0, dailyLimit - quota.image_count);
+    }
 
     const promptResult = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
       messages: [
@@ -80,33 +105,6 @@ Output ONLY the final English image prompt, with no explanation or markdown.`
 
     if (!result.image) {
       throw new Error("Image model returned no image.");
-    }
-
-    if (!unlimited) {
-      const today = new Date().toISOString().slice(0, 10);
-      const quota = await env.DB.prepare(`
-        INSERT INTO ai_image_limits (user_id, image_date, image_count, updated_at)
-        VALUES (?, ?, 1, CURRENT_TIMESTAMP)
-        ON CONFLICT(user_id) DO UPDATE SET
-          image_count = CASE
-            WHEN ai_image_limits.image_date = excluded.image_date
-            THEN ai_image_limits.image_count + 1
-            ELSE 1
-          END,
-          image_date = excluded.image_date,
-          updated_at = CURRENT_TIMESTAMP
-        WHERE ai_image_limits.image_date <> excluded.image_date
-          OR ai_image_limits.image_count < 2
-        RETURNING image_count
-      `).bind(user.id, today).first<{ image_count: number }>();
-
-      if (!quota) {
-        return NextResponse.json(
-          { error: "You have reached your daily limit of 2 images. Upgrade to Premium for unlimited image generation." },
-          { status: 429 }
-        );
-      }
-      remainingImages = Math.max(0, 2 - quota.image_count);
     }
 
     return NextResponse.json({

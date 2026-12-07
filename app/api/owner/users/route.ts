@@ -51,34 +51,39 @@ export async function PATCH(request: NextRequest){
 
     const env = await getShopEnv();
     const target = await env.DB.prepare(
-      "SELECT id, role, is_premium FROM profiles WHERE id = ?"
-    ).bind(userId).first<{ id: string; role: string; is_premium: number }>();
+      "SELECT id, role, is_premium, subscription_tier FROM profiles WHERE id = ?"
+    ).bind(userId).first<{ id: string; role: string; is_premium: number; subscription_tier: string }>();
 
     if (!target || target.role === "owner") {
       return NextResponse.json({ error: "User not found or cannot be modified." }, { status: 404 });
     }
 
-    if (typeof body.isPremium === "boolean") {
-      const isPremium = body.isPremium;
-      await env.DB.batch([
-        env.DB.prepare(`
-          UPDATE profiles
-          SET is_premium = ?, premium_until = CASE WHEN ? = 1 THEN datetime('now', '+30 days') ELSE NULL END
-          WHERE id = ?
-        `).bind(isPremium ? 1 : 0, isPremium ? 1 : 0, userId),
-        env.DB.prepare(`
-          INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details)
-          VALUES (?, ?, 'user_premium_changed', 'user', ?, ?)
-        `).bind(
-          crypto.randomUUID(), owner.id, userId,
-          JSON.stringify({ from: target.is_premium === 1, to: isPremium, duration_days: isPremium ? 30 : 0 })
-        )
-      ]);
-
-      return NextResponse.json({ success: true, userId, isPremium, durationDays: isPremium ? 30 : 0 });
+    const requestedTier = body.subscriptionTier ?? (typeof body.isPremium === "boolean" ? (body.isPremium ? "premium" : "standard") : null);
+  if (requestedTier !== null) {
+    const tier = String(requestedTier);
+    if (!["standard", "premium", "premium_plus"].includes(tier)) {
+      return NextResponse.json({ error: "Invalid subscription tier." }, { status: 400 });
     }
-
-    const role = String(body.role ?? "");
+    const premium = tier === "standard" ? 0 : 1;
+    await env.DB.batch([
+      env.DB.prepare(`
+        UPDATE profiles
+        SET subscription_tier = ?, is_premium = ?,
+            premium_until = CASE WHEN ? = 1 THEN datetime('now', '+30 days') ELSE NULL END,
+            upgrade_animation_pending = CASE WHEN ? = 1 AND ? != subscription_tier THEN 1 ELSE upgrade_animation_pending END
+        WHERE id = ?
+      `).bind(tier, premium, premium, premium, tier, userId),
+      env.DB.prepare(`
+        INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details)
+        VALUES (?, ?, 'user_subscription_changed', 'user', ?, ?)
+      `).bind(
+        crypto.randomUUID(), owner.id, userId,
+        JSON.stringify({ from: target.subscription_tier || (target.is_premium ? "premium" : "standard"), to: tier, duration_days: premium ? 30 : 0 })
+      )
+    ]);
+    return NextResponse.json({ success: true, userId, subscriptionTier: tier, isPremium: premium === 1, durationDays: premium ? 30 : 0 });
+  }
+  const role = String(body.role ?? "");
     if (!["user", "seller", "admin", "suspended"].includes(role)) {
       return NextResponse.json({ error: "Invalid role." }, { status: 400 });
     }
