@@ -35,7 +35,7 @@ export async function guardMutation(
   if (maintenanceEnabled) {
     const token = request.cookies.get("rpcraft_session")?.value;
     const user = token ? await getSessionUser(token) : null;
-    if (user?.role !== "owner") {
+    if (user?.role !== "owner" && user?.role !== "admin") {
       return NextResponse.json(
         { error: "The store is temporarily under maintenance." },
         { status: 503, headers: { "Retry-After": "300" } }

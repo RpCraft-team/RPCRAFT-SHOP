@@ -36,7 +36,7 @@ async function isMaintenanceForVisitor() {
     const token = cookieStore.get("rpcraft_session")?.value;
     const user = token ? await getSessionUser(token) : null;
 
-    return user?.role !== "owner";
+    return user?.role !== "owner" && user?.role !== "admin";
   } catch {
     return false;
   }
@@ -53,12 +53,8 @@ export default async function RootLayout({
     <html lang={language} dir={language === "fa" ? "rtl" : "ltr"}>
       <body>
         {maintenance ? (
-          <main className="min-h-screen flex items-center justify-center px-6 text-center">
-            <section className="max-w-xl">
-              <h1 className="text-3xl font-bold mb-4">{language === "fa" ? "فروشگاه در حال به‌روزرسانی است" : "We’ll Be Back Soon"}</h1>
-              <p>{language === "fa" ? "در حال انجام تغییرات و بهبودهای فنی هستیم. لطفاً کمی بعد دوباره مراجعه کنید." : "We’re making improvements to the store. Please check back soon."}</p>
-              <p className="mt-4 text-sm opacity-70">RPCRAFT SHOP</p>
-            </section>
+          <main style={{minHeight:"100vh",background:"#000",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",padding:"24px",textAlign:"center"}}>
+            <h1 style={{fontSize:"clamp(28px,5vw,48px)",fontWeight:700}}>{language === "fa" ? "سایت در حال بروزرسانی است" : "Updating site"}</h1>
           </main>
         ) : children}
         {!maintenance && <RPAIWidget />}

@@ -340,6 +340,34 @@ export default function Home() {
     } catch (e: any) { setNotice(e.message); }
   }
 
+  async function requestMaintenance() {
+    setBusy(true);
+    try {
+      if (profile?.role === "owner") {
+        const enabled = !siteSettings.maintenance_mode;
+        await api("/api/owner/settings", {method:"PATCH",body:JSON.stringify({maintenance_mode:enabled})});
+        setSiteSettings(current => ({...current,maintenance_mode:enabled}));
+        setNotice(enabled ? t("حالت تعمیرات فعال شد.","Maintenance mode enabled.") : t("حالت تعمیرات غیرفعال شد.","Maintenance mode disabled."));
+        window.location.reload();
+      } else if (profile?.role === "admin") {
+        const result = await api("/api/admin/maintenance-request", {method:"POST",body:JSON.stringify({action:"request"})});
+        setNotice(result.pending ? t("درخواست تعمیرات قبلاً برای Owner ارسال شده است.","A maintenance request is already pending.") : t("درخواست تأیید برای Owner ارسال شد.","Approval request sent to Owner."));
+      }
+    } catch (e: any) { setNotice(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function decideMaintenance(id: string, action: "approve" | "reject") {
+    setBusy(true);
+    try {
+      await api("/api/admin/maintenance-request", {method:"POST",body:JSON.stringify({action,notificationId:id})});
+      setNotifications(items => items.map(item => item.id === id ? {...item,is_read:1} : item));
+      setNotice(action === "approve" ? t("درخواست تأیید و حالت تعمیرات فعال شد.","Request approved. Maintenance mode enabled.") : t("درخواست تعمیرات رد شد.","Maintenance request rejected."));
+      if (action === "approve") window.location.reload();
+    } catch (e: any) { setNotice(e.message); }
+    finally { setBusy(false); }
+  }
+
   async function loadResetRequests() {
     if (!profile || (profile.role !== "owner" && !(profile.role === "admin" && myPermissions.can_manage_users))) return;
     try {
@@ -684,7 +712,7 @@ export default function Home() {
         <a href="/plugins" onClick={() => setMobileMenu(false)}>{t("پلاگین‌ها","Plugins")}</a>
         <a href="/trending" onClick={() => setMobileMenu(false)}>{t("ترندها","Trending")} ↗</a>
           <a href="/search" onClick={() => setMobileMenu(false)}>{t("جست‌وجو","Search")}</a>
-        <a href="#free" onClick={() => {setTab("free"); setMobileMenu(false);}}>{t("پلاگین‌های رایگان","Free Plugins")}</a>
+        {(profile?.role === "owner" || profile?.role === "admin") && <button onClick={() => {setMobileMenu(false);requestMaintenance();}} disabled={busy}>{t("حالت تعمیرات","Maintenance Mode")}{profile?.role === "owner" ? (siteSettings.maintenance_mode ? " ✓" : " ○") : ""}</button>}
         <a href="#sell" onClick={() => setMobileMenu(false)}>{t("فروشندگی","Become a Seller")}</a>
       </nav>
       <div className="top-actions">
@@ -824,12 +852,12 @@ export default function Home() {
       {uploadStep===1 && <><label>{t("نسخه پلاگین","Plugin Version")}<input required value={form.version} onChange={e=>setForm({...form,version:e.target.value})} placeholder="1.0.0"/></label><label>{t("نسخه‌های ماینکرفت","Minecraft Versions")}<input required value={form.mc} onChange={e=>setForm({...form,mc:e.target.value})} placeholder="1.21.1, 1.21.4"/></label><label className="span-two">{t("پلتفرم‌های پشتیبانی‌شده","Supported Platforms")}<input value={form.platform} onChange={e=>setForm({...form,platform:e.target.value})} placeholder="Paper, Spigot, Purpur"/></label><label className="check-label"><input type="checkbox" checked={form.free} onChange={e=>setForm({...form,free:e.target.checked})}/> {t("پلاگین رایگان است","This is a free plugin")}</label>{!form.free&&<label>{t("قیمت به تومان","Price in Toman")}<input type="number" min="1000" required value={form.price} onChange={e=>setForm({...form,price:e.target.value})}/></label>}<div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(0)}>{t("مرحله قبل","Previous Step")}</button><button type="button" className="btn primary" onClick={()=>{if(!form.version.trim()||!form.mc.trim()||(!form.free&&Number(form.price)<1000)){setNotice(t("اطلاعات نسخه و قیمت را بررسی کن.","Please check the version and price details."));return;}setNotice("");setUploadStep(2);}}>{t("مرحله بعدی","Next Step")}</button></div></>}
       {uploadStep===2 && <><div className="span-two upload-file-panel"><UploadCloud size={34}/><b>{t("آیکون اختصاصی پلاگین (اختیاری)","Custom Plugin Icon (Optional)")}</b><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e=>setForm({...form,iconFile:e.target.files?.[0]||null})}/>{form.iconFile&&<small>{t("آیکون: ","Icon: ")}{form.iconFile.name}</small>}<b>{t("فایل اصلی پلاگین را انتخاب کن","Select the Main Plugin File")}</b><p>{t("فقط فایل JAR با حداکثر حجم ۱۰۰ مگابایت","JAR files only, up to 100 MB")}</p><input type="file" accept=".jar,application/java-archive" required onChange={e=>setForm({...form,file:e.target.files?.[0]||null})}/>{form.file&&<small>{t("فایل انتخاب‌شده: ","Selected file: ")}{form.file.name}</small>}</div><div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(1)}>{t("مرحله قبل","Previous Step")}</button><button type="submit" className="btn primary" disabled={busy||!form.file}>{busy?t("در حال ارسال...","Uploading..."):t("ارسال برای بررسی","Submit for Review")}</button></div></>}
       </form></>}
-      {panel==="settings" && <><div className="eyebrow">{t("بخش خصوصی مالک","PRIVATE OWNER AREA")}</div><h2>{t("تنظیمات مالک سایت","Site Owner Settings")}</h2><div className="owner-warning"><ShieldCheck/> {t("این بخش فقط برای حساب Owner قابل ویرایش است.","Only the Owner account can edit this section.")}</div>{settingsLoading ? <p className="form-hint">{t("در حال دریافت تنظیمات...","Loading settings...")}</p> : <form className="form-grid" onSubmit={e=>{e.preventDefault();saveSiteSettings();}}><label className="span-two">{t("نام فروشگاه","Store Name")}<input required maxLength={100} value={siteSettings.site_name} onChange={e=>setSiteSettings({...siteSettings,site_name:e.target.value})}/></label><label className="span-two">{t("توضیحات فروشگاه","Store Description")}<textarea rows={3} maxLength={500} value={siteSettings.site_description} onChange={e=>setSiteSettings({...siteSettings,site_description:e.target.value})}/></label><label className="span-two">{t("لینک تلگرام پشتیبانی","Support Telegram Link")}<input type="url" value={siteSettings.support_telegram} onChange={e=>setSiteSettings({...siteSettings,support_telegram:e.target.value})} placeholder="https://t.me/rpcraft_team"/></label><label className="check-label span-two"><input type="checkbox" checked={siteSettings.maintenance_mode} onChange={e=>setSiteSettings({...siteSettings,maintenance_mode:e.target.checked})}/> {t("فعال‌سازی حالت تعمیرات سایت","Enable Maintenance Mode")}</label><p className="form-hint span-two">{t("حالت تعمیرات پس از ذخیره فعال می‌شود؛ اعمال محدودیت دسترسی بازدیدکنندگان نیازمند اتصال این تنظیم به لایه دسترسی سایت است.","Maintenance mode is enabled after saving. Restricting visitor access requires connecting this setting to the site access layer.")}</p><button className="btn primary span-two" type="submit" disabled={busy}>{busy?t("در حال ذخیره...","Saving..."):t("ذخیره تنظیمات","Save Settings")}</button></form>}</>}
+      {panel==="settings" && <><div className="eyebrow">{t("بخش خصوصی مالک","PRIVATE OWNER AREA")}</div><h2>{t("تنظیمات مالک سایت","Site Owner Settings")}</h2><div className="owner-warning"><ShieldCheck/> {t("این بخش فقط برای حساب Owner قابل ویرایش است.","Only the Owner account can edit this section.")}</div>{settingsLoading ? <p className="form-hint">{t("در حال دریافت تنظیمات...","Loading settings...")}</p> : <form className="form-grid" onSubmit={e=>{e.preventDefault();saveSiteSettings();}}><label className="span-two">{t("نام فروشگاه","Store Name")}<input required maxLength={100} value={siteSettings.site_name} onChange={e=>setSiteSettings({...siteSettings,site_name:e.target.value})}/></label><label className="span-two">{t("توضیحات فروشگاه","Store Description")}<textarea rows={3} maxLength={500} value={siteSettings.site_description} onChange={e=>setSiteSettings({...siteSettings,site_description:e.target.value})}/></label><label className="span-two">{t("لینک تلگرام پشتیبانی","Support Telegram Link")}<input type="url" value={siteSettings.support_telegram} onChange={e=>setSiteSettings({...siteSettings,support_telegram:e.target.value})} placeholder="https://t.me/rpcraft_team"/></label><label className="check-label span-two"><input type="checkbox" checked={siteSettings.maintenance_mode} onChange={e=>setSiteSettings({...siteSettings,maintenance_mode:e.target.checked})}/> {t("فعال‌سازی حالت تعمیرات سایت","Enable Maintenance Mode")}</label><p className="form-hint span-two">{t("در حالت تعمیرات فقط Owner و Admin به سایت دسترسی دارند.","During maintenance, only Owner and Admin can access the site.")}</p><button className="btn primary span-two" type="submit" disabled={busy}>{busy?t("در حال ذخیره...","Saving..."):t("ذخیره تنظیمات","Save Settings")}</button></form>}</>}
       {panel==="admin" && <><div className="eyebrow">{t("مرکز کنترل RPCRAFT","RPCRAFT CONTROL CENTER")}</div><h2>{profile?.role==="owner"?t("پنل اختصاصی Owner","Owner Control Panel"):t("پنل مدیریت","Admin Panel")}</h2>
         <h3>{t("اعلان‌ها (","Notifications (")}{notifications.filter(item => !item.is_read).length} {t("خوانده‌نشده","unread")})</h3>
         {notifications.length ? <div className="settings-list">{notifications.map(item=><div key={item.id}>
           <b>{item.title}</b><span>{item.message}</span><small>{item.created_at}</small>
-          {!item.is_read && <button className="btn outline small" onClick={()=>markNotificationRead(item.id)}>{t("علامت‌گذاری به‌عنوان خوانده‌شده","Mark as Read")}</button>}
+          {item.type === "maintenance_request" && profile?.role === "owner" && !item.is_read ? <div className="upload-actions"><button className="btn primary small" disabled={busy} onClick={()=>decideMaintenance(item.id,"approve")}><CheckCircle2 size={16}/> {t("تأیید و فعال‌سازی","Approve & Enable")}</button><button className="btn outline small" disabled={busy} onClick={()=>decideMaintenance(item.id,"reject")}><X size={16}/> {t("رد درخواست","Reject")}</button></div> : !item.is_read && <button className="btn outline small" onClick={()=>markNotificationRead(item.id)}>{t("علامت‌گذاری به‌عنوان خوانده‌شده","Mark as Read")}</button>}
           {item.target_type === "password_reset" && <span>{t("شناسه درخواست بازیابی: ","Password Reset Request ID: ")}{item.target_id}</span>}
         </div>)}</div> : <p className="form-hint">{t("اعلانی وجود ندارد.","No notifications.")}</p>}
         {(profile?.role==="owner" || (profile?.role==="admin" && myPermissions.can_manage_users)) && <>

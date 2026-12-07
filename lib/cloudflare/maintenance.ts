@@ -14,7 +14,7 @@ export async function blockDuringMaintenance(request: NextRequest) {
     const token = request.cookies.get("rpcraft_session")?.value;
     const user = token ? await getSessionUser(token) : null;
 
-    if (user?.role === "owner") return null;
+    if (user?.role === "owner" || user?.role === "admin") return null;
 
     return NextResponse.json(
       { error: "The store is temporarily under maintenance." },
