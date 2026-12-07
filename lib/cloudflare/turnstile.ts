@@ -11,9 +11,9 @@ export async function verifyTurnstile(
   env: ShopEnv,
   token: string,
   remoteIp?: string
-): Promise<boolean> {
+): Promise<string | null> {
   if (!env.TURNSTILE_SECRET_KEY || !token || token.length > 2048) {
-    return false;
+    return !env.TURNSTILE_SECRET_KEY ? "missing-input-secret" : "missing-input-response";
   }
 
   const body = new URLSearchParams({
@@ -33,13 +33,13 @@ export async function verifyTurnstile(
       }
     );
 
-    if (!response.ok) return false;
+    if (!response.ok) return "siteverify-http-error";
     const result = await response.json() as TurnstileResult;
-    if (result.success !== true) {
-      console.warn("Turnstile verification rejected:", result["error-codes"] ?? ["unknown"]);
-    }
-    return result.success === true;
+    if (result.success === true) return null;
+    const codes = result["error-codes"] ?? ["unknown"];
+    console.warn("Turnstile verification rejected:", codes);
+    return codes.join(",");
   } catch {
-    return false;
+    return "siteverify-network-error";
   }
 }
