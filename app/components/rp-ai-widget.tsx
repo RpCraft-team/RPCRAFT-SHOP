@@ -187,9 +187,9 @@ export default function RPAIWidget() {
           </> : <>
             <div className="rpai-image-studio">
               <strong>{fa ? "استودیوی تصویر RP AI" : "RP AI Image Studio"}</strong>
-              <p>{fa ? "تصویر موردنظرت را با جزئیات توصیف کن." : "Describe the image you want in detail."}</p>
+              <p>{fa ? "موضوع، کاربرد، رنگ‌ها، سبک، قاب و نوشته دلخواهت را توضیح بده؛ RP AI جزئیات طراحی را هوشمندانه تکمیل می‌کند." : "Describe the subject, purpose, colors, style, framing, and desired text. RP AI will intelligently complete the design details."}</p>
               <form onSubmit={generateImage}>
-                <textarea value={imagePrompt} onChange={(e) => setImagePrompt(e.target.value)} maxLength={1000} disabled={imageLoading} placeholder={fa ? "مثلاً: آیکون حرفه‌ای پلاگین ماینکرفت با تم بنفش و طلایی..." : "e.g. A professional Minecraft plugin icon with purple and gold theme..."} />
+                <textarea value={imagePrompt} onChange={(e) => setImagePrompt(e.target.value)} maxLength={4000} disabled={imageLoading} placeholder={fa ? "مثلاً: آیکون پلاگین Medic نسخه 1.15؛ آمبولانس در مرکز، علامت پزشکی، قاب دایره‌ای، رنگ سفید و قرمز، سبک تصویرسازی سه‌بعدی..." : "e.g. Medic 1.15 plugin icon, centered ambulance, medical symbol, circular frame, white and red palette, polished 2.5D illustration..."} />
                 <button type="submit" disabled={imageLoading || !imagePrompt.trim()}>{imageLoading ? (fa ? "در حال ساخت..." : "Generating...") : (fa ? "✦ ساخت تصویر" : "✦ Generate Image")}</button>
               </form>
               {imageLoading && <div className="rpai-image-loading">{fa ? "در حال خلق تصویر..." : "Creating your image..."}</div>}

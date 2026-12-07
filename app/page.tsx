@@ -54,6 +54,7 @@ export default function Home() {
   const [authMode, setAuthMode] = useState<"login" | "signup">("signup");
   const [panel, setPanel] = useState<"none" | "upload" | "settings" | "profile" | "admin" | "products" | "premium">("none");
   const [uploadStep, setUploadStep] = useState(0);
+  const [adminSection, setAdminSection] = useState("overview");
   const [adminUsers, setAdminUsers] = useState<Profile[]>([]);
   const [ordinaryUsers, setOrdinaryUsers] = useState<Profile[]>([]);
   const [sellerUsers, setSellerUsers] = useState<Profile[]>([]);
@@ -804,20 +805,34 @@ export default function Home() {
       {panel==="profile" && <><div className="eyebrow">{t("حساب کاربری","ACCOUNT")}</div><h2>{t("تنظیمات پروفایل","Profile Settings")}</h2><div className="profile-settings-card"><div className="profile-avatar">{profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full rounded-full object-cover"/> : (profile?.username || "U").slice(0,1).toUpperCase()}</div><div><b>{profile?.username}</b><p className="form-hint">{t("تصویر پروفایل خود را انتخاب کن. حداکثر حجم ۵ مگابایت است.","Choose your profile picture. Maximum size: 5 MB.")}</p></div></div><form className="form-grid" onSubmit={e=>{e.preventDefault();uploadAvatar();}}><label className="span-two">{t("تصویر جدید پروفایل","New Profile Picture")}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e=>setAvatarFile(e.target.files?.[0] || null)}/></label>{avatarFile && <p className="form-hint span-two">{avatarFile.name} · {(avatarFile.size/1024/1024).toFixed(2)} MB</p>}<div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setPanel("none")}>{t("بازگشت","Back")}</button><button type="submit" className="btn primary" disabled={busy || !avatarFile}>{busy?t("در حال ذخیره...","Saving..."):t("ذخیره عکس پروفایل","Save Profile Picture")}</button></div></form></>}
       {panel==="settings" && <><div className="eyebrow">{t("بخش خصوصی مالک","PRIVATE OWNER AREA")}</div><h2>{t("تنظیمات مالک سایت","Site Owner Settings")}</h2><div className="owner-warning"><ShieldCheck/> {t("این بخش فقط برای حساب Owner قابل ویرایش است.","Only the Owner account can edit this section.")}</div>{settingsLoading ? <p className="form-hint">{t("در حال دریافت تنظیمات...","Loading settings...")}</p> : <form className="form-grid" onSubmit={e=>{e.preventDefault();saveSiteSettings();}}><label className="span-two">{t("نام فروشگاه","Store Name")}<input required maxLength={100} value={siteSettings.site_name} onChange={e=>setSiteSettings({...siteSettings,site_name:e.target.value})}/></label><label className="span-two">{t("توضیحات فروشگاه","Store Description")}<textarea rows={3} maxLength={500} value={siteSettings.site_description} onChange={e=>setSiteSettings({...siteSettings,site_description:e.target.value})}/></label><label className="span-two">{t("لینک تلگرام پشتیبانی","Support Telegram Link")}<input type="url" value={siteSettings.support_telegram} onChange={e=>setSiteSettings({...siteSettings,support_telegram:e.target.value})} placeholder="https://t.me/rpcraft_team"/></label><label className="check-label span-two"><input type="checkbox" checked={siteSettings.maintenance_mode} onChange={e=>setSiteSettings({...siteSettings,maintenance_mode:e.target.checked})}/> {t("فعال‌سازی حالت تعمیرات سایت","Enable Maintenance Mode")}</label><p className="form-hint span-two">{t("در حالت تعمیرات فقط Owner و Admin به سایت دسترسی دارند.","During maintenance, only Owner and Admin can access the site.")}</p><button className="btn primary span-two" type="submit" disabled={busy}>{busy?t("در حال ذخیره...","Saving..."):t("ذخیره تنظیمات","Save Settings")}</button></form>}</>}
       {panel==="admin" && <><div className="eyebrow">{t("مرکز کنترل RPCRAFT","RPCRAFT CONTROL CENTER")}</div><h2>{profile?.role==="owner"?t("پنل اختصاصی Owner","Owner Control Panel"):t("پنل مدیریت","Admin Panel")}</h2>
+        {adminSection==="overview" && <div className="admin-overview-grid"><div><strong>{pendingProducts.length}</strong><span>{t("پلاگین در انتظار بررسی","Plugins awaiting review")}</span></div><div><strong>{sellerApplications.length}</strong><span>{t("درخواست فروشندگی","Seller applications")}</span></div><div><strong>{reports.length}</strong><span>{t("گزارش باز","Open reports")}</span></div><div><strong>{notifications.filter(item=>!item.is_read).length}</strong><span>{t("اعلان خوانده‌نشده","Unread notifications")}</span></div></div>}
+        <div className="admin-section-nav">
+          {[
+            ["overview",t("نمای کلی","Overview")],
+            ["notifications",t("اعلان‌ها","Notifications")],
+            ["products",t("بررسی پلاگین‌ها","Plugin Review")],
+            ["sellers",t("درخواست‌های فروشندگی","Seller Applications")],
+            ["reports",t("گزارش‌ها","Reports")],
+            ...(profile?.role==="owner" ? [["users",t("مدیریت کاربران","User Management")],["admins",t("مدیران و مجوزها","Admins & Permissions")]] : []),
+            ...((profile?.role==="owner" || myPermissions.can_manage_users) ? [["resets",t("بازیابی رمز","Password Resets")]] : [])
+          ].map(([key,label])=><button key={key} type="button" className={adminSection===key?"active":""} onClick={()=>setAdminSection(key)}>{label}</button>)}
+        </div>
+        {adminSection==="notifications" && <>
         <h3>{t("اعلان‌ها (","Notifications (")}{notifications.filter(item => !item.is_read).length} {t("خوانده‌نشده","unread")})</h3>
         {notifications.length ? <div className="settings-list">{notifications.map(item=><div key={item.id}>
           <b>{item.title}</b><span>{item.message}</span><small>{item.created_at}</small>
           {item.type === "maintenance_request" && profile?.role === "owner" && !item.is_read ? <div className="upload-actions"><button className="btn primary small" disabled={busy} onClick={()=>decideMaintenance(item.id,"approve")}><CheckCircle2 size={16}/> {t("تأیید و فعال‌سازی","Approve & Enable")}</button><button className="btn outline small" disabled={busy} onClick={()=>decideMaintenance(item.id,"reject")}><X size={16}/> {t("رد درخواست","Reject")}</button></div> : !item.is_read && <button className="btn outline small" onClick={()=>markNotificationRead(item.id)}>{t("علامت‌گذاری به‌عنوان خوانده‌شده","Mark as Read")}</button>}
           {item.target_type === "password_reset" && <span>{t("شناسه درخواست بازیابی: ","Password Reset Request ID: ")}{item.target_id}</span>}
         </div>)}</div> : <p className="form-hint">{t("اعلانی وجود ندارد.","No notifications.")}</p>}
-        {(profile?.role==="owner" || (profile?.role==="admin" && myPermissions.can_manage_users)) && <>
+        </>}
+        {adminSection==="resets" && (profile?.role==="owner" || (profile?.role==="admin" && myPermissions.can_manage_users)) && <>
           <h3>{t("درخواست‌های بازیابی رمز عبور (","Password Reset Requests (")}{resetRequests.length})</h3>
           {resetRequests.length ? <div className="settings-list">{resetRequests.map(item=><div key={item.id}>
             <b>{item.username} — {item.email}</b><span>{t("تاریخ درخواست: ","Request Date: ")}{item.created_at}</span>
             <button className="btn primary small" disabled={busy} onClick={()=>issueResetCode(item.id)}>{t("ساخت کد و نمایش برای ارسال ایمیل","Generate Code for Email")}</button>
           </div>)}</div> : <p className="form-hint">{t("درخواست بازیابی در انتظاری وجود ندارد.","No pending password reset requests.")}</p>}
         </>}
-        {profile?.role==="owner" ? <><div className="owner-warning"><ShieldCheck/> {t("مدیریت حساب‌ها و سطح دسترسی مدیران فقط در اختیار Owner است.","Only the Owner can manage accounts and administrator permissions.")}</div><h3>{t("مدیران فعال (","Active Admins (")}{adminUsers.length})</h3>
+        {adminSection==="admins" && profile?.role==="owner" ? <><div className="owner-warning"><ShieldCheck/> {t("مدیریت حساب‌ها و سطح دسترسی مدیران فقط در اختیار Owner است.","Only the Owner can manage accounts and administrator permissions.")}</div><h3>{t("مدیران فعال (","Active Admins (")}{adminUsers.length})</h3>
           {adminUsers.length ? <div className="settings-list">{adminUsers.filter(u=>(u.username+" "+u.id).toLowerCase().includes(ownerUserSearch.toLowerCase())).map(admin=><div key={admin.id}><b>{admin.username} {admin.is_premium === 1 ? "◆ Premium" : ""}</b><span>{t("شناسه: ","ID: ")}{admin.id}</span><button className={admin.is_premium === 1 ? "btn outline small" : "btn primary small"} disabled={busy} onClick={()=>toggleUserPremium(admin)}>{admin.is_premium === 1 ? t("لغو Premium","Deactivate Premium") : t("فعال‌سازی Premium","Activate Premium")}</button><button className="btn outline small" onClick={()=>loadAdminPermissions(admin.id)}>{t("تنظیم مجوزها","Manage Permissions")}</button><button className="btn outline small" disabled={busy} onClick={()=>demoteAdmin(admin.id)}>{t("لغو دسترسی Admin","Remove Admin Access")}</button></div>)}</div> : <p className="form-hint">{t("هنوز مدیری اضافه نشده است.","No administrators have been added yet.")}</p>}
           {selectedAdmin && <div className="settings-list"><h3>{t("مجوزهای مدیر انتخاب‌شده","Selected Admin Permissions")}</h3>
             <label><input type="checkbox" checked={adminPermissions.can_review_products} onChange={e=>setAdminPermissions({...adminPermissions,can_review_products:e.target.checked})}/> {t("بررسی و تأیید پلاگین‌ها","Review and Approve Plugins")}</label>
@@ -834,7 +849,7 @@ export default function Home() {
           <h3>{t("کاربران عادی (","Regular Users (")}{ordinaryUsers.length})</h3>
           {ordinaryUsers.length ? <div className="settings-list">{ordinaryUsers.filter(u=>(u.username+" "+u.id).toLowerCase().includes(ownerUserSearch.toLowerCase())).map(user=><div key={user.id}><b>{user.username} {user.is_premium === 1 ? "◆ Premium" : ""}</b><span>{t("شناسه: ","ID: ")}{user.id}</span><button className={user.is_premium === 1 ? "btn outline small" : "btn primary small"} disabled={busy} onClick={()=>toggleUserPremium(user)}>{user.is_premium === 1 ? t("لغو Premium","Deactivate Premium") : t("فعال‌سازی Premium","Activate Premium")}</button><button className="btn primary small" disabled={busy} onClick={()=>promoteAdmin(user.id)}>{t("ارتقا به Admin","Promote to Admin")}</button><button className="btn outline small" disabled={busy} onClick={async()=>{if(!confirm(t("این حساب تعلیق شود؟","Suspend this account?")))return;try{await api("/api/owner/users",{method:"PATCH",body:JSON.stringify({userId:user.id,role:"suspended"})});await loadOrdinaryUsers();setNotice(t("حساب تعلیق شد.","Account suspended."));}catch(e:any){setNotice(e.message);}}}>{t("تعلیق حساب","Suspend Account")}</button></div>)}</div> : <p className="form-hint">{t("کاربر عادی برای نمایش وجود ندارد.","No regular users to display.")}</p>}
         </> : null}
-        {(profile?.role==="owner" || profile?.role==="admin") && <>
+        {adminSection==="products" && (profile?.role==="owner" || profile?.role==="admin") && <>
           <h3>{t("محصولات در انتظار بررسی (","Products Awaiting Review (")}{pendingProducts.length})</h3>
           {pendingProducts.length ? <div className="settings-list">{pendingProducts.map(product=><div key={product.id}>
             <b>{product.name} — {t("نسخه ","Version ")}{product.version}</b>
@@ -846,7 +861,7 @@ export default function Home() {
             </div>
           </div>)}</div> : <p className="form-hint">{t("محصولی در انتظار بررسی نیست یا دسترسی ","No products are awaiting review, or you do not have permission for ")}{t("بررسی محصولات","Product Review")}{t(" را نداری."," permission is required.")}</p>}
         </>}
-        {(profile?.role==="owner" || myPermissions.can_review_sellers) && <>
+        {adminSection==="sellers" && (profile?.role==="owner" || myPermissions.can_review_sellers) && <>
           <h3>{t("درخواست‌های فروشندگی (","Seller Applications (")}{sellerApplications.length})</h3>
           {sellerApplications.length ? <div className="settings-list">{sellerApplications.map(app=><div key={app.id}>
             <b>{t("درخواست فروشندگی","Seller Application")}</b><span>{t("شناسه کاربر: ","User ID: ")}{app.user_id}</span>
@@ -856,7 +871,7 @@ export default function Home() {
             </div>
           </div>)}</div> : <p className="form-hint">{t("درخواست فروشندگی در انتظاری وجود ندارد.","No pending seller applications.")}</p>}
         </>}
-        {(profile?.role==="owner" || myPermissions.can_handle_reports) && <>
+        {adminSection==="reports" && (profile?.role==="owner" || myPermissions.can_handle_reports) && <>
           <h3>{t("گزارش‌های باز (","Open Reports (")}{reports.length})</h3>
           {reports.length ? <div className="settings-list">{reports.map(report=><div key={report.id}>
             <b>{t("گزارش #","Report #")}{report.id}</b>

@@ -43,6 +43,45 @@ export async function POST(request: NextRequest) {
     const unlimited = user.role === "owner" || account?.is_premium === 1;
     let remainingImages: number | null = null;
 
+    const promptResult = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
+      messages: [
+        {
+          role: "system",
+          content: `You are the professional art director and prompt engineer for RPCRAFT SHOP.
+Transform the user's image request into one detailed, production-ready English prompt for FLUX image generation.
+Understand the user's language and intent. Infer whether the image is a Minecraft plugin icon, profile picture, logo, banner, or another type of artwork.
+Preserve every explicitly requested detail: subject, colors, symbols, composition, framing, shape, mood, and exact text.
+If details are missing, make sensible professional design decisions without asking questions.
+For Minecraft marketplace artwork, prefer polished game-ready illustration, refined 2.5D depth, clean shapes, rich controlled lighting, and subtle pixel-art accents: neither excessively pixelated nor photorealistic.
+Do not depict photorealistic humans. Prefer stylized objects, symbols, environments, and game-inspired artwork.
+Use a composition suitable for the inferred image format. For icons, center the subject and keep it readable at small sizes. For banners, use a balanced wide composition.
+Include exact requested text only when the user asks for text. Do not invent extra lettering, logos, watermarks, borders, or unrelated objects.
+Respect explicitly requested artistic styles even when they differ from the default.
+Output ONLY the final English image prompt, with no explanation or markdown.`
+        },
+        { role: "user", content: prompt }
+      ],
+      max_completion_tokens: 700,
+      temperature: 0.35
+    }) as { response?: string; choices?: Array<{ message?: { content?: string } }> };
+
+    const enhancedPrompt = (promptResult.response ?? promptResult.choices?.[0]?.message?.content ?? "")
+      .trim()
+      .replace(/^```(?:text)?\s*/i, "")
+      .replace(/\s*```$/, "");
+
+    if (!enhancedPrompt || enhancedPrompt.length < 20) {
+      throw new Error("Image prompt enhancement failed.");
+    }
+
+    const result = await env.AI.run(MODEL, {
+      prompt: enhancedPrompt.slice(0, 2000)
+    }) as { image?: string };
+
+    if (!result.image) {
+      throw new Error("Image model returned no image.");
+    }
+
     if (!unlimited) {
       const today = new Date().toISOString().slice(0, 10);
       const quota = await env.DB.prepare(`
@@ -57,7 +96,7 @@ export async function POST(request: NextRequest) {
           image_date = excluded.image_date,
           updated_at = CURRENT_TIMESTAMP
         WHERE ai_image_limits.image_date <> excluded.image_date
-           OR ai_image_limits.image_count < 2
+          OR ai_image_limits.image_count < 2
         RETURNING image_count
       `).bind(user.id, today).first<{ image_count: number }>();
 
@@ -67,14 +106,7 @@ export async function POST(request: NextRequest) {
           { status: 429 }
         );
       }
-
       remainingImages = Math.max(0, 2 - quota.image_count);
-    }
-
-    const result = await env.AI.run(MODEL, { prompt }) as { image?: string };
-
-    if (!result.image) {
-      throw new Error("Image model returned no image.");
     }
 
     return NextResponse.json({

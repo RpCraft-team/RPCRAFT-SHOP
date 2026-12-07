@@ -933,3 +933,63 @@ body::after {
   .upload-steps span { padding: 6px 4px; text-align: center; }
   .upload-actions .btn { flex: 1; min-width: 0; }
 }
+
+/* RPCRAFT Admin Control Center */
+.admin-section-nav {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  margin:24px 0;
+  padding:12px;
+  border:1px solid rgba(168,85,247,.2);
+  border-radius:18px;
+  background:rgba(20,12,35,.72);
+}
+.admin-section-nav button {
+  padding:11px 17px;
+  border:1px solid rgba(255,255,255,.09);
+  border-radius:12px;
+  background:rgba(255,255,255,.035);
+  color:#c9bddb;
+  font-weight:700;
+  transition:all .2s ease;
+}
+.admin-section-nav button:hover,
+.admin-section-nav button.active {
+  color:#fff;
+  border-color:rgba(192,132,252,.65);
+  background:linear-gradient(135deg,rgba(126,34,206,.38),rgba(217,119,6,.16));
+  box-shadow:0 5px 22px rgba(126,34,206,.14);
+}
+.admin-overview-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:14px;
+  margin:24px 0;
+}
+.admin-overview-grid > div {
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+  padding:22px;
+  min-height:112px;
+  border:1px solid rgba(192,132,252,.2);
+  border-radius:18px;
+  background:linear-gradient(145deg,rgba(88,28,135,.2),rgba(30,20,45,.8));
+}
+.admin-overview-grid strong {
+  color:#fbbf24;
+  font-size:30px;
+  line-height:1;
+}
+.admin-overview-grid span {
+  color:#cfc4dc;
+  font-size:13px;
+  font-weight:600;
+}
+@media(max-width:600px) {
+  .admin-section-nav { gap:7px; padding:9px; }
+  .admin-section-nav button { flex:1 1 calc(50% - 7px); padding:10px 8px; font-size:12px; }
+  .admin-overview-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+  .admin-overview-grid > div { padding:16px; min-height:96px; }
+}
