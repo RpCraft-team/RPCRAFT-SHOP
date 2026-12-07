@@ -351,11 +351,11 @@ export default function Home() {
     } catch (e: any) { setNotice(e.message); }
   }
 
-  async function requestMaintenance() {
+  async function requestMaintenance(targetEnabled?: boolean) {
     setBusy(true);
     try {
       if (profile?.role === "owner") {
-        const enabled = !siteSettings.maintenance_mode;
+        const enabled = targetEnabled ?? !siteSettings.maintenance_mode;
         await api("/api/owner/settings", {method:"PATCH",body:JSON.stringify({maintenance_mode:enabled})});
         setSiteSettings(current => ({...current,maintenance_mode:enabled}));
         setNotice(enabled ? t("حالت تعمیرات فعال شد.","Maintenance mode enabled.") : t("حالت تعمیرات غیرفعال شد.","Maintenance mode disabled."));
@@ -733,7 +733,7 @@ export default function Home() {
         <a href="/plugins" onClick={() => setMobileMenu(false)}>{t("پلاگین‌ها","Plugins")}</a>
         <a href="/trending" onClick={() => setMobileMenu(false)}>{t("ترندها","Trending")} ↗</a>
           <a href="/search" onClick={() => setMobileMenu(false)}>{t("جست‌وجو","Search")}</a>
-        {(profile?.role === "owner" || profile?.role === "admin") && <button onClick={() => {setMobileMenu(false);requestMaintenance();}} disabled={busy}>{t("حالت تعمیرات","Maintenance Mode")}{profile?.role === "owner" ? (siteSettings.maintenance_mode ? " ✓" : " ○") : ""}</button>}
+        {profile?.role === "owner" ? <div className="maintenance-actions"><button className={!siteSettings.maintenance_mode ? "maintenance-gold active" : "maintenance-gold"} onClick={() => requestMaintenance(true)} disabled={busy || siteSettings.maintenance_mode}>{t("فعال‌سازی","Enable")}</button><button className={siteSettings.maintenance_mode ? "maintenance-gold active" : "maintenance-gold"} onClick={() => requestMaintenance(false)} disabled={busy || !siteSettings.maintenance_mode}>{t("خاموش‌کردن","Disable")}</button></div> : profile?.role === "admin" && <button onClick={() => {setMobileMenu(false);requestMaintenance();}} disabled={busy}>{t("درخواست حالت تعمیرات","Request Maintenance")}</button>}
         <a href="#sell" onClick={() => setMobileMenu(false)}>{t("فروشندگی","Become a Seller")}</a>
       </nav>
       <div className="top-actions">
