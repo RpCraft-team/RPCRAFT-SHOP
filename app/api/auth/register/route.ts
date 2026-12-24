@@ -29,8 +29,8 @@ export async function POST(request: NextRequest) {
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || !/^\+[1-9]\d{7,14}$/.test(phone)) {
       return NextResponse.json({ error: "Please enter a valid email address and phone number." }, { status: 400 });
     }
-    if (password.length < 8 || password.length > 128 || !/^[a-zA-Z0-9@]+$/.test(password)) {
-      return NextResponse.json({ error: "Password must be 8–128 characters and contain only English letters, numbers, and @." }, { status: 400 });
+    if (password.length < 10 || password.length > 128 || !/^[a-zA-Z0-9@]+$/.test(password)) {
+      return NextResponse.json({ error: "Password must be 10–128 characters and contain only English letters, numbers, and @." }, { status: 400 });
     }
 
     const env = await getShopEnv();
