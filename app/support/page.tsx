@@ -46,18 +46,11 @@ async function api(url: string, options: RequestInit = {}) {
 }
 
 export default function SupportPage() {
-  const [language, setLanguage] = useState<"fa" | "en">("fa");
-  const t = (fa: string, en: string) => language === "fa" ? fa : en;
+  const t = (fa: string, _en: string) => fa;
   useEffect(() => {
-    const saved = localStorage.getItem("rpcraft-language");
-    const initial = saved === "fa" || saved === "en" ? saved : (document.documentElement.lang === "en" ? "en" : "fa");
-    setLanguage(initial);
-    document.cookie = `rpcraft-language=${initial}; path=/; max-age=31536000; samesite=lax`;
+    document.documentElement.lang = "fa";
+    document.documentElement.dir = "rtl";
   }, []);
-  useEffect(() => {
-    document.documentElement.lang = language;
-    document.documentElement.dir = language === "fa" ? "rtl" : "ltr";
-  }, [language]);
   const statusLabel = (status: Ticket["status"]) => ({
     open: t("جدید", "New"),
     in_progress: t("در حال بررسی", "In Progress"),
@@ -171,7 +164,7 @@ export default function SupportPage() {
   };
 
   return (
-    <main dir={language === "fa" ? "rtl" : "ltr"} className="min-h-screen bg-[radial-gradient(ellipse_at_top,rgba(124,58,237,0.20),transparent_42%),radial-gradient(ellipse_at_bottom_left,rgba(34,197,94,0.07),transparent_35%),#080910] text-white px-3 py-5 md:px-8 md:py-10">
+    <main dir="rtl" className="support-page min-h-screen bg-[radial-gradient(ellipse_at_top,rgba(124,58,237,0.20),transparent_42%),radial-gradient(ellipse_at_bottom_left,rgba(34,197,94,0.07),transparent_35%),#080910] text-white px-3 py-5 md:px-8 md:py-10">
       <div className="mx-auto max-w-7xl">
         <header className="mb-8 flex flex-wrap items-center justify-between gap-5 rounded-3xl border border-purple-300/15 bg-gradient-to-br from-[#171326]/95 via-[#11101b]/95 to-[#0c1115]/95 p-5 shadow-2xl shadow-purple-950/30 backdrop-blur-xl md:p-7">
           <div>
@@ -180,7 +173,6 @@ export default function SupportPage() {
             <p className="mt-2 text-sm text-gray-400">{t("درخواست‌ها و گفتگوهای پشتیبانی حساب تو","Your support requests and conversations")}</p>
           </div>
           <div className="flex items-center gap-3">
-            <button type="button" onClick={() => { const next = language === "fa" ? "en" : "fa"; setLanguage(next); localStorage.setItem("rpcraft-language", next); document.cookie = `rpcraft-language=${next}; path=/; max-age=31536000; samesite=lax`; }} className="rounded-lg border border-purple-400/40 px-3 py-2 text-sm text-purple-200 hover:bg-purple-500/10">{language === "fa" ? "English" : "فارسی"}</button>
             {staff && <span className="rounded-full border border-purple-400/40 px-4 py-2 text-sm text-purple-200">{t("پنل رسیدگی پشتیبانی","Support Staff Panel")}</span>}
           </div>
         </header>
@@ -258,8 +250,8 @@ export default function SupportPage() {
                     {messages.map(message => (
                       <article key={message.id} className={`max-w-[92%] rounded-2xl border p-4 shadow-lg shadow-black/10 md:max-w-[85%] ${message.is_staff ? "ms-auto border-purple-400/20 bg-gradient-to-br from-purple-500/20 to-indigo-500/10" : "me-auto border-emerald-400/10 bg-gradient-to-br from-white/[0.09] to-white/[0.04]"}`}>
                         <div className="mb-2 flex items-center justify-between gap-4 text-xs text-gray-400">
-                          <span>{message.username} {message.is_staff ? language === "fa" ? "· پشتیبانی" : "· Support" : ""}</span>
-                          <time>{new Date(message.created_at.replace(" ", "T") + "Z").toLocaleString(language === "fa" ? "fa-IR" : "en-US")}</time>
+                          <span>{message.username} {message.is_staff ? "· پشتیبانی" : ""}</span>
+                          <time>{new Date(message.created_at.replace(" ", "T") + "Z").toLocaleString("fa-IR")}</time>
                         </div>
                         <p className="whitespace-pre-wrap break-words text-sm leading-7">{message.message}</p>
                       </article>

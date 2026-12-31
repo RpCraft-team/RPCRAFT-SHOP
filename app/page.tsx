@@ -11,7 +11,7 @@ type Product = {
 };
 type Profile = { id: string; username: string; role: "owner" | "admin" | "seller" | "user" | "suspended"; is_premium?: number; subscription_tier?: "standard" | "premium" | "premium_plus"; premium_until?: string | null; avatar_url?: string | null; phone?: string | null };
 
-const money = (n: number, language: "fa" | "en") => new Intl.NumberFormat(language === "fa" ? "fa-IR" : "en-US").format(n) + (language === "fa" ? " تومان" : " Toman");
+const money = (n: number) => new Intl.NumberFormat("fa-IR").format(n) + " تومان";
 
 function getPasswordStrength(password: string): number {
   if (!password) return 0;
@@ -26,26 +26,13 @@ function getPasswordStrength(password: string): number {
 
 
 export default function Home() {
-  const [language, setLanguage] = useState<"fa" | "en">("fa");
-  const [languageReady, setLanguageReady] = useState(false);
-  const t = (fa: string, en: string) => language === "fa" ? fa : en;
+  const t = (fa: string, _en: string) => fa;
 
   useEffect(() => {
-    const saved = localStorage.getItem("rpcraft-language");
-    const initial = saved === "fa" || saved === "en" ? saved : (document.documentElement.lang === "en" ? "en" : "fa");
-    setLanguage(initial);
-    document.cookie = `rpcraft-language=${initial}; path=/; max-age=31536000; samesite=lax`;
-    setLanguageReady(true);
+    document.documentElement.lang = "fa";
+    document.documentElement.dir = "rtl";
   }, []);
 
-  useEffect(() => {
-    if (!languageReady) return;
-    document.documentElement.lang = language;
-    document.documentElement.dir = language === "fa" ? "rtl" : "ltr";
-    localStorage.setItem("rpcraft-language", language);
-    document.cookie = `rpcraft-language=${language}; path=/; max-age=31536000; samesite=lax`;
-    window.dispatchEvent(new Event("rpcraft-language-change"));
-  }, [language, languageReady]);
   const [products, setProducts] = useState<Product[]>([]);
   const [pendingProducts, setPendingProducts] = useState<Product[]>([]);
   const [myProducts, setMyProducts] = useState<Product[]>([]);
@@ -89,7 +76,6 @@ export default function Home() {
   const [rateLimitSeconds, setRateLimitSeconds] = useState(0);
   const [siteSettings, setSiteSettings] = useState({site_name:"RPCRAFT SHOP",site_description:"A marketplace for free and premium Minecraft plugins",support_telegram:"https://t.me/rpcraft_team",maintenance_mode:false});
   const [settingsLoading, setSettingsLoading] = useState(false);
-  const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [profileForm, setProfileForm] = useState({ username: "", phone: "" });
 
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -202,7 +188,7 @@ export default function Home() {
       setProfile({ ...profile, username: result.username, phone: result.phone });
       setSession((current: any) => current ? { ...current, user: { ...current.user, username: result.username, phone: result.phone } } : current);
       setNotice(t("اطلاعات پروفایل ذخیره شد.", "Profile information saved."));
-      if (avatarFile) await uploadAvatar();
+
     } catch (e: any) {
       setNotice(e.message || t("ذخیره پروفایل ناموفق بود.", "Could not save profile."));
     } finally {
@@ -210,23 +196,6 @@ export default function Home() {
     }
   }
 
-  async function uploadAvatar() {
-    if (!avatarFile || !profile) return;
-    setBusy(true);
-    try {
-      const body = new FormData();
-      body.append("file", avatarFile);
-      const result = await api("/api/profile/avatar", { method: "POST", body });
-      setProfile({ ...profile, avatar_url: result.avatar_url });
-      setSession((current: any) => current ? { ...current, user: { ...current.user, avatar_url: result.avatar_url } } : current);
-      setAvatarFile(null);
-      setNotice(t("عکس پروفایل با موفقیت تغییر کرد.", "Profile picture updated successfully."));
-    } catch (e: any) {
-      setNotice(e.message || t("آپلود عکس ناموفق بود.", "Could not upload profile picture."));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   const visibleProducts = useMemo(() => products.filter(p =>
     (tab === "all" || (tab === "free" ? p.is_free : !p.is_free)) &&
@@ -760,12 +729,12 @@ export default function Home() {
     <section className="hero">
       <div className="hero-glow"></div>
       <div className="hero-content">
-        <div className="eyebrow"><span></span> {t("دنیای پلاگین‌های ماینکرفت","THE WORLD OF MINECRAFT PLUGINS")}</div>
+        <div className="eyebrow"><span></span> RPCRAFT SHOP</div>
         <h1>{t("سرورت رو با پلاگین‌های بهتر متفاوت کن.","Make your server stand out with better plugins.")}</h1>
         <p>{t("پلاگین‌های کاربردی ماینکرفت را پیدا کن، رایگان دریافت کن یا محصولات سازندگان را بخر.","Discover useful Minecraft plugins, download them for free, or buy products from creators.")}</p>
         <div className="hero-search"><Search size={21}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter") document.getElementById("shop")?.scrollIntoView({behavior:"smooth"});}} placeholder={t("نام پلاگین موردنظرت رو جست‌وجو کن...","Search for a plugin...")}/><button type="button" onClick={()=>document.getElementById("shop")?.scrollIntoView({behavior:"smooth"})}>{t("جست‌وجو","Search")} <Search size={16}/></button></div>
         <div className="hero-actions"><a className="btn primary" href="#shop"><ShoppingBag size={18}/>{t("مشاهده همه پلاگین‌ها","Explore Plugins")}</a><button className="btn outline" onClick={applySeller}>{t("درخواست فروشندگی","Become a Seller")}</button></div>
-        <div className="hero-stats"><div><b>{t("رایگان و پولی","Free & Paid")}</b><small>{t("یک بازار، هزار ایده","One marketplace, endless ideas")}</small></div><div><b>{t("بررسی پیش از انتشار","Pre-publication Review")}</b><small>{t("کنترل کیفیت محصولات","Product quality control")}</small></div><div><b>{t("ویژه Minecraft","Made for Minecraft")}</b><small>Spigot · Paper · Purpur</small></div></div>
+
       </div>
       <div className="hero-art"><div className="cube cube-one">RP</div><div className="cube cube-two"><Package size={52}/></div></div>
     </section>
@@ -773,14 +742,14 @@ export default function Home() {
     <section className="trust-strip"><div><ShieldCheck/><span><b>{t("بررسی محصولات","Product Review")}</b><small>{t("قبل از انتشار عمومی","Before public release")}</small></span></div><div><UploadCloud/><span><b>{t("انتشار سازندگان","Creator Publishing")}</b><small>{t("با درخواست و تأیید","By application and approval")}</small></span></div><div><ShoppingBag/><span><b>{t("کتابخانه پلاگین","Plugin Library")}</b><small>{t("رایگان و پولی","Free & Paid")}</small></span></div></section>
 
     <section className="shop-section" id="shop">
-      <div className="section-heading"><div><div className="eyebrow">{t("گشت‌وگذار در فروشگاه","EXPLORE MARKETPLACE")}</div><h2>{t("ویترین پلاگین‌ها","Plugin Marketplace")}</h2><p>{t("محصولات تأییدشده جامعه سازندگان","Approved products from the creator community")}</p></div><div className="shop-heading-actions"><button type="button" className="btn ghost small" onClick={() => setLanguage(language === "fa" ? "en" : "fa")}>{language === "fa" ? "Translate" : "ترجمه به فارسی"}</button><a className="btn outline small" href="/plugins">{t("مشاهده همه پلاگین‌ها","View All Plugins")}</a><a className="btn ghost small" href="/trending">{t("پلاگین‌های ترند","Trending Plugins")} ↗</a></div></div>
+      <div className="section-heading"><div><div className="eyebrow">{t("گشت‌وگذار در فروشگاه","EXPLORE MARKETPLACE")}</div><h2>{t("ویترین پلاگین‌ها","Plugin Marketplace")}</h2><p>{t("محصولات تأییدشده جامعه سازندگان","Approved products from the creator community")}</p></div><div className="shop-heading-actions"><a className="btn outline small" href="/plugins">{t("مشاهده همه پلاگین‌ها","View All Plugins")}</a><a className="btn ghost small" href="/trending">{t("پلاگین‌های ترند","Trending Plugins")} ↗</a></div></div>
       <div className="filters"><button className={tab==="all"?"active":""} onClick={()=>setTab("all")}>{t("همه","All")}</button><button className={tab==="free"?"active":""} onClick={()=>setTab("free")}>{t("رایگان","Free")}</button><button className={tab==="paid"?"active":""} onClick={()=>setTab("paid")}>{t("پولی","Paid")}</button></div>
       {!configured ? <div className="empty-state"><ShieldCheck/><h3>{t("محصولی برای نمایش وجود ندارد","No Products to Display")}</h3><p>{t("هنوز پلاگین تأییدشده‌ای در فروشگاه ثبت نشده است.","No approved plugins have been listed yet.")}</p></div> :
       visibleProducts.length ? <div className="product-grid">{[...visibleProducts].sort((a,b)=>(b.download_count ?? 0)-(a.download_count ?? 0)).slice(0,5).map(p=><article className="product-card" key={p.id} role="link" tabIndex={0} onClick={() => window.location.href = `/plugin/${p.id}`} onKeyDown={e => { if (e.key === "Enter") window.location.href = `/plugin/${p.id}`; }}>
         <div className="product-icon">{p.icon_url ? <img src={p.icon_url} alt=""/> : <Package size={30}/>}<span>{p.is_free?"FREE":"PREMIUM"}</span></div>
         <div className="product-meta"><span>{p.category}</span><span>{p.platform.join(" / ")}</span></div>
         <h3>{p.name}</h3><p>{p.description}</p>
-        <div className="product-bottom"><div><small>{t("نسخه ", "Version ")}{p.version}</small><b>{p.is_free ? t("رایگان", "Free") : money(p.price, language)}</b></div><span className="mc-version">MC {p.minecraft_versions.join(", ")}</span></div>
+        <div className="product-bottom"><div><small>{t("نسخه ", "Version ")}{p.version}</small><b>{p.is_free ? t("رایگان", "Free") : money(p.price)}</b></div><span className="mc-version">MC {p.minecraft_versions.join(", ")}</span></div>
       </article>)}</div> : <div className="empty-state"><Package/><h3>{t("هنوز محصول تأییدشده‌ای وجود ندارد","No Approved Products Yet")}</h3><p>{t("اولین پلاگین واقعی را صاحب سایت اضافه می‌کند. محصولات نمونه‌ای در این نسخه قرار نداده‌ایم.","The site owner will add the first real plugin. No sample products are included in this release.")}</p></div>}
     </section>
 
@@ -887,7 +856,7 @@ export default function Home() {
       {uploadStep===1 && <><label>{t("نسخه پلاگین","Plugin Version")}<input required value={form.version} onChange={e=>setForm({...form,version:e.target.value})} placeholder="1.0.0"/></label><div className="span-two"><label>{t("نسخه‌های ماینکرفت","Minecraft Versions")}</label><div className="upload-multi-select">{["1.20","1.20.1","1.20.2","1.20.3","1.20.4","1.20.5","1.20.6","1.21","1.21.1","1.21.2","1.21.3","1.21.4","1.21.5","1.21.6","1.21.7","1.21.8","1.21.9","1.21.10","1.21.11"].map(v=><label key={v} className="upload-choice"><input type="checkbox" checked={form.mc.split(",").includes(v)} onChange={e=>setForm({...form,mc:e.target.checked?[...form.mc.split(",").filter(Boolean),v].join(","):form.mc.split(",").filter(x=>x!==v).join(",")})}/>{v}</label>)}</div></div><div className="span-two"><label>{t("پلتفرم‌های پشتیبانی‌شده","Supported Platforms")}</label><div className="upload-platform-select">{["Paper","Spigot","Purpur","Bukkit"].map(v=><label key={v} className="upload-choice"><input type="checkbox" checked={form.platform.split(",").includes(v)} onChange={e=>setForm({...form,platform:e.target.checked?[...form.platform.split(",").filter(Boolean),v].join(","):form.platform.split(",").filter(x=>x!==v).join(",")})}/>{v}</label>)}</div></div><div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(0)}>{t("مرحله قبل","Previous Step")}</button><button type="button" className="btn primary" onClick={()=>{if(!form.version.trim()||!form.mc.split(",").filter(Boolean).length||!form.platform.split(",").filter(Boolean).length){setNotice(t("نسخه ماینکرفت، حداقل یک پلتفرم و قیمت معتبر را انتخاب کن.","Select at least one Minecraft version and platform, and enter a valid price."));return;}setNotice("");setUploadStep(2);}}>{t("مرحله بعدی","Next Step")}</button></div></>}
       {uploadStep===2 && <><div className="span-two upload-paid-panel"><label className="paid-toggle"><input type="checkbox" checked={form.free} onChange={e=>setForm({...form,free:e.target.checked})}/><span className="paid-cart" aria-hidden="true">🛒</span><span>{form.free?t("پلاگین رایگان است","This is a free plugin"):t("پلاگین پولی است","This is a paid plugin")}</span></label>{!form.free&&<label>{t("قیمت به تومان","Price in Toman")}<input type="number" min="1000" required value={form.price} onChange={e=>setForm({...form,price:e.target.value})}/></label>}</div><div className="span-two upload-file-panel"><UploadCloud size={34}/><b>{t("آیکون اختصاصی پلاگین (اختیاری)","Custom Plugin Icon (Optional)")}</b><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e=>setForm({...form,iconFile:e.target.files?.[0]||null})}/>{form.iconFile&&<small>{t("آیکون: ","Icon: ")}{form.iconFile.name}</small>}<b>{t("فایل اصلی پلاگین را انتخاب کن","Select the Main Plugin File")}</b><p>{t("فقط فایل JAR با حداکثر حجم ۱۰۰ مگابایت","JAR files only, up to 100 MB")}</p><input type="file" accept=".jar,application/java-archive" required onChange={e=>setForm({...form,file:e.target.files?.[0]||null})}/>{form.file&&<small>{t("فایل انتخاب‌شده: ","Selected file: ")}{form.file.name}</small>}</div><div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setUploadStep(1)}>{t("مرحله قبل","Previous Step")}</button><button type="submit" className="btn primary" disabled={busy||!form.file}>{busy?t("در حال ارسال...","Uploading..."):t("ارسال برای بررسی","Submit for Review")}</button></div></>}
       </form></>}
-      {panel==="profile" && <><div className="eyebrow">{t("حساب کاربری","ACCOUNT")}</div><h2>{t("تنظیمات پروفایل","Profile Settings")}</h2><div className="profile-settings-card"><div className="profile-avatar">{profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full rounded-full object-cover"/> : (profile?.username || "U").slice(0,1).toUpperCase()}</div><div><b>{profile?.username}</b><p className="form-hint">{t("عکس و اطلاعات حساب خود را از این قسمت مدیریت کن.","Manage your account picture and information here.")}</p></div></div><form className="form-grid" onSubmit={saveProfile}><label>{t("نام کاربری","Username")}<input required minLength={3} maxLength={24} pattern="[A-Za-z0-9]+" value={profileForm.username} onChange={e=>setProfileForm({...profileForm,username:e.target.value})}/><small className="form-hint">{t("۳ تا ۲۴ حرف انگلیسی یا عدد؛ بدون فاصله","3–24 English letters or numbers; no spaces")}</small></label><label>{t("شماره تلفن همراه","Phone Number")}<input required type="tel" value={profileForm.phone} onChange={e=>setProfileForm({...profileForm,phone:e.target.value})} placeholder="+989123456789"/><small className="form-hint">{t("همراه با کد کشور وارد کن.","Include your country code.")}</small></label><label className="span-two">{t("عکس پروفایل جدید","New Profile Picture")}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e=>setAvatarFile(e.target.files?.[0] || null)}/><small className="form-hint">{t("PNG، JPG، GIF یا WebP؛ حداکثر ۵ مگابایت","PNG, JPG, GIF or WebP; maximum 5 MB")}</small></label>{avatarFile && <p className="form-hint span-two">{avatarFile.name} · {(avatarFile.size/1024/1024).toFixed(2)} MB</p>}<div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setPanel("none")}>{t("بازگشت","Back")}</button><button type="submit" className="btn primary" disabled={busy}>{busy?t("در حال ذخیره...","Saving..."):t("ذخیره تغییرات پروفایل","Save Profile Changes")}</button></div></form></>}
+      {panel==="profile" && <><div className="eyebrow">{t("حساب کاربری","ACCOUNT")}</div><h2>{t("تنظیمات پروفایل","Profile Settings")}</h2><div className="profile-settings-card"><div className="profile-avatar">{profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full rounded-full object-cover"/> : (profile?.username || "U").slice(0,1).toUpperCase()}</div><div><b>{profile?.username}</b><p className="form-hint">{t("اطلاعات حساب خود را از این قسمت مدیریت کن.","Manage your account information here.")}</p></div></div><form className="form-grid" onSubmit={saveProfile}><label>{t("نام کاربری","Username")}<input required minLength={3} maxLength={24} pattern="[A-Za-z0-9]+" value={profileForm.username} onChange={e=>setProfileForm({...profileForm,username:e.target.value})}/><small className="form-hint">{t("۳ تا ۲۴ حرف انگلیسی یا عدد؛ بدون فاصله","3–24 English letters or numbers; no spaces")}</small></label><label>{t("شماره تلفن همراه","Phone Number")}<input required type="tel" value={profileForm.phone} onChange={e=>setProfileForm({...profileForm,phone:e.target.value})} placeholder="+989123456789"/><small className="form-hint">{t("همراه با کد کشور وارد کن.","Include your country code.")}</small></label><div className="span-two upload-actions"><button type="button" className="btn outline" onClick={()=>setPanel("none")}>{t("بازگشت","Back")}</button><button type="submit" className="btn primary" disabled={busy}>{busy?t("در حال ذخیره...","Saving..."):t("ذخیره تغییرات پروفایل","Save Profile Changes")}</button></div></form></>}
       {panel==="settings" && <><div className="eyebrow">{t("بخش خصوصی مالک","PRIVATE OWNER AREA")}</div><h2>{t("تنظیمات مالک سایت","Site Owner Settings")}</h2><div className="owner-warning"><ShieldCheck/> {t("این بخش فقط برای حساب Owner قابل ویرایش است.","Only the Owner account can edit this section.")}</div>{settingsLoading ? <p className="form-hint">{t("در حال دریافت تنظیمات...","Loading settings...")}</p> : <form className="form-grid" onSubmit={e=>{e.preventDefault();saveSiteSettings();}}><label className="span-two">{t("نام فروشگاه","Store Name")}<input required maxLength={100} value={siteSettings.site_name} onChange={e=>setSiteSettings({...siteSettings,site_name:e.target.value})}/></label><label className="span-two">{t("توضیحات فروشگاه","Store Description")}<textarea rows={3} maxLength={500} value={siteSettings.site_description} onChange={e=>setSiteSettings({...siteSettings,site_description:e.target.value})}/></label><label className="span-two">{t("لینک تلگرام پشتیبانی","Support Telegram Link")}<input type="url" value={siteSettings.support_telegram} onChange={e=>setSiteSettings({...siteSettings,support_telegram:e.target.value})} placeholder="https://t.me/rpcraft_team"/></label><label className="check-label span-two"><input type="checkbox" checked={siteSettings.maintenance_mode} onChange={e=>setSiteSettings({...siteSettings,maintenance_mode:e.target.checked})}/> {t("فعال‌سازی حالت تعمیرات سایت","Enable Maintenance Mode")}</label><p className="form-hint span-two">{t("در حالت تعمیرات فقط Owner و Admin به سایت دسترسی دارند.","During maintenance, only Owner and Admin can access the site.")}</p><button className="btn primary span-two" type="submit" disabled={busy}>{busy?t("در حال ذخیره...","Saving..."):t("ذخیره تنظیمات","Save Settings")}</button></form>}</>}
       {panel==="admin" && <><div className="eyebrow">{t("مرکز کنترل RPCRAFT","RPCRAFT CONTROL CENTER")}</div><h2>{profile?.role==="owner"?t("پنل اختصاصی Owner","Owner Control Panel"):t("پنل مدیریت","Admin Panel")}</h2>
         {adminSection==="overview" && <div className="admin-overview-grid"><div><strong>{pendingProducts.length}</strong><span>{t("پلاگین در انتظار بررسی","Plugins awaiting review")}</span></div><div><strong>{sellerApplications.length}</strong><span>{t("درخواست فروشندگی","Seller applications")}</span></div><div><strong>{reports.length}</strong><span>{t("گزارش باز","Open reports")}</span></div><div><strong>{notifications.filter(item=>!item.is_read).length}</strong><span>{t("اعلان خوانده‌نشده","Unread notifications")}</span></div></div>}
