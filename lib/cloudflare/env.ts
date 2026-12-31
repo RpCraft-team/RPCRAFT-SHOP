@@ -7,8 +7,6 @@ export interface ShopEnv {
   AI: Ai;
   RESEND_API_KEY?: string;
   RESEND_FROM_EMAIL?: string;
-  TURNSTILE_SECRET_KEY?: string;
-  TURNSTILE_SITE_KEY?: string;
   OWNER_SETUP_TOKEN?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;

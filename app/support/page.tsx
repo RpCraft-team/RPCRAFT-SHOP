@@ -171,12 +171,12 @@ export default function SupportPage() {
   };
 
   return (
-    <main dir={language === "fa" ? "rtl" : "ltr"} className="min-h-screen bg-[radial-gradient(ellipse_at_top,rgba(124,58,237,0.16),transparent_48%),#090713] text-white px-4 py-6 md:px-8 md:py-10">
+    <main dir={language === "fa" ? "rtl" : "ltr"} className="min-h-screen bg-[radial-gradient(ellipse_at_top,rgba(124,58,237,0.20),transparent_42%),radial-gradient(ellipse_at_bottom_left,rgba(34,197,94,0.07),transparent_35%),#080910] text-white px-3 py-5 md:px-8 md:py-10">
       <div className="mx-auto max-w-7xl">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-5 rounded-3xl border border-white/10 bg-white/[0.045] p-5 shadow-2xl shadow-purple-950/20 backdrop-blur-xl md:p-7">
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-5 rounded-3xl border border-purple-300/15 bg-gradient-to-br from-[#171326]/95 via-[#11101b]/95 to-[#0c1115]/95 p-5 shadow-2xl shadow-purple-950/30 backdrop-blur-xl md:p-7">
           <div>
             <Link href="/" className="text-sm text-purple-300 hover:text-white">← {t("بازگشت به فروشگاه","Back to Store")}</Link>
-            <h1 className="mt-3 text-3xl font-black tracking-tight md:text-4xl">{t("مرکز پشتیبانی RPCRAFT","RPCRAFT Support Center")}</h1>
+            <h1 className="mt-3 text-3xl font-black tracking-tight text-white md:text-4xl">{t("مرکز پشتیبانی RPCRAFT","RPCRAFT Support Center")}</h1>
             <p className="mt-2 text-sm text-gray-400">{t("درخواست‌ها و گفتگوهای پشتیبانی حساب تو","Your support requests and conversations")}</p>
           </div>
           <div className="flex items-center gap-3">
@@ -193,9 +193,9 @@ export default function SupportPage() {
           <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
             <aside className="space-y-5 lg:sticky lg:top-5 lg:self-start">
               {(!staff || !selected) && (
-                <form onSubmit={createTicket} className="space-y-4 rounded-3xl border border-purple-400/20 bg-gradient-to-br from-purple-500/[0.10] to-white/[0.025] p-5 shadow-xl shadow-black/20 backdrop-blur-xl md:p-6">
+                <form onSubmit={createTicket} className="space-y-4 rounded-3xl border border-purple-400/25 bg-gradient-to-br from-purple-500/[0.14] via-[#171326]/90 to-[#10131b]/95 p-5 shadow-xl shadow-purple-950/20 backdrop-blur-xl md:p-6">
                   <h2 className="text-xl font-extrabold tracking-tight">{t("ثبت تیکت جدید","Create a New Ticket")}</h2>
-                  <input required minLength={3} maxLength={120} value={subject} onChange={e => setSubject(e.target.value)} placeholder={t("موضوع درخواست","Ticket Subject")} className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm leading-7 outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-2 focus:ring-purple-500/20" />
+                  <input required minLength={3} maxLength={120} value={subject} onChange={e => setSubject(e.target.value)} placeholder={t("موضوع درخواست","Ticket Subject")} className="w-full rounded-2xl border border-white/10 bg-[#090910]/80 px-4 py-3.5 text-sm leading-7 outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-2 focus:ring-purple-500/20" />
                   <select value={category} onChange={e => setCategory(e.target.value)} className="w-full rounded-2xl border border-white/10 bg-[#171225] px-4 py-3.5 text-sm outline-none focus:border-purple-400">
                     <option value="general">{t("پشتیبانی عمومی","General Support")}</option>
                     <option value="account">{t("حساب کاربری","Account")}</option>
@@ -203,12 +203,12 @@ export default function SupportPage() {
                     <option value="seller">{t("فروشندگی","Seller Support")}</option>
                     <option value="technical">{t("مشکل فنی","Technical Issue")}</option>
                   </select>
-                  <textarea required minLength={5} maxLength={5000} rows={4} value={newMessage} onChange={e => setNewMessage(e.target.value)} placeholder={t("توضیحات درخواست...","Describe your request...")} className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm leading-7 outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-2 focus:ring-purple-500/20" />
+                  <textarea required minLength={5} maxLength={5000} rows={4} value={newMessage} onChange={e => setNewMessage(e.target.value)} placeholder={t("توضیحات درخواست...","Describe your request...")} className="w-full rounded-2xl border border-white/10 bg-[#090910]/80 px-4 py-3.5 text-sm leading-7 outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-2 focus:ring-purple-500/20" />
                   <button disabled={busy} className="w-full rounded-2xl bg-gradient-to-r from-purple-600 to-violet-500 px-5 py-3.5 font-bold shadow-lg shadow-purple-900/30 transition hover:-translate-y-0.5 hover:brightness-110 disabled:opacity-50">{t("ثبت درخواست","Submit Ticket")}</button>
                 </form>
               )}
 
-              <section className="rounded-3xl border border-white/10 bg-white/[0.045] p-4 shadow-xl shadow-black/20 backdrop-blur-xl md:p-5">
+              <section className="rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.07] to-white/[0.025] p-4 shadow-xl shadow-black/20 backdrop-blur-xl md:p-5">
                 <div className="mb-4 flex items-center justify-between gap-2">
                   <h2 className="font-bold">{staff ? t("همه درخواست‌ها","All Tickets") : t("تیکت‌های من","My Tickets")}</h2>
                   {staff && <select value={filter} onChange={e => setFilter(e.target.value)} className="rounded-lg bg-[#171225] p-2 text-xs">
@@ -221,10 +221,10 @@ export default function SupportPage() {
                 <div className="space-y-2">
                   {tickets.length === 0 && <p className="py-5 text-center text-sm text-gray-500">{t("تیکتی وجود ندارد.","No tickets found.")}</p>}
                   {tickets.map(ticket => (
-                    <button key={ticket.id} onClick={() => openTicket(ticket)} className={`w-full rounded-xl border p-3 text-right transition ${selected?.id === ticket.id ? "border-purple-400 bg-purple-500/10" : "border-white/10 bg-black/20 hover:border-white/30"}`}>
-                      <span className="block font-semibold">{ticket.subject}</span>
+                    <button key={ticket.id} onClick={() => openTicket(ticket)} className={`w-full rounded-2xl border p-4 text-start transition duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-purple-950/20 ${selected?.id === ticket.id ? "border-purple-400/70 bg-purple-500/[0.14] shadow-md shadow-purple-950/20" : "border-white/10 bg-black/20 hover:border-purple-300/30 hover:bg-white/[0.045]"}`}>
+                      <span className="block font-bold leading-6 text-white">{ticket.subject}</span>
                       {staff && <span className="mt-1 block text-xs text-purple-300">{ticket.username}</span>}
-                      <span className="mt-2 block text-xs text-gray-400">{statusLabel(ticket.status)}</span>
+                      <span className={`mt-3 inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${ticket.status === "closed" ? "border-gray-500/30 bg-gray-500/10 text-gray-300" : ticket.status === "waiting_user" ? "border-amber-400/30 bg-amber-400/10 text-amber-200" : ticket.status === "in_progress" ? "border-sky-400/30 bg-sky-400/10 text-sky-200" : "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"}`}>{statusLabel(ticket.status)}</span>
                       {ticket.last_message && <span className="mt-2 block truncate text-xs text-gray-500">{ticket.last_message}</span>}
                     </button>
                   ))}
@@ -232,7 +232,7 @@ export default function SupportPage() {
               </section>
             </aside>
 
-            <section className="min-h-[520px] overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.055] to-white/[0.02] p-4 shadow-2xl shadow-black/25 backdrop-blur-xl md:p-6">
+            <section className="min-h-[520px] overflow-hidden rounded-3xl border border-purple-300/15 bg-gradient-to-br from-[#171522]/90 via-[#101018]/95 to-[#0d1217]/95 p-3 shadow-2xl shadow-black/30 backdrop-blur-xl md:p-6">
               {!selected ? (
                 <div className="flex min-h-[480px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-black/10 px-6 text-center text-gray-400">
                   <div className="mb-4 text-5xl">✉</div>
@@ -241,9 +241,9 @@ export default function SupportPage() {
                 </div>
               ) : (
                 <>
-                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-5">
                     <div>
-                      <h2 className="text-xl font-bold">{selected.subject}</h2>
+                      <div className="mb-2 inline-flex rounded-full border border-purple-400/20 bg-purple-500/10 px-3 py-1 text-[11px] font-semibold text-purple-200">{t("گفتگوی پشتیبانی","SUPPORT CONVERSATION")}</div><h2 className="text-xl font-extrabold">{selected.subject}</h2>
                       <p className="mt-1 text-xs text-gray-400">{selected.username || user.username} · {statusLabel(selected.status)}</p>
                     </div>
                     {staff && <select value={selected.status} onChange={e => changeStatus(e.target.value as Ticket["status"])} className="rounded-xl border border-white/10 bg-[#171225] p-2 text-sm">
@@ -254,9 +254,9 @@ export default function SupportPage() {
                     </select>}
                   </div>
 
-                  <div className="max-h-[min(58vh,620px)] space-y-4 overflow-y-auto rounded-2xl bg-black/10 px-2 py-4 md:px-4">
+                  <div className="max-h-[min(62vh,680px)] space-y-4 overflow-y-auto rounded-2xl border border-white/[0.05] bg-black/20 px-2 py-4 md:px-4">
                     {messages.map(message => (
-                      <article key={message.id} className={`max-w-[90%] rounded-2xl p-4 ${message.is_staff ? "ml-auto bg-purple-500/15" : "mr-auto bg-white/[0.07]"}`}>
+                      <article key={message.id} className={`max-w-[92%] rounded-2xl border p-4 shadow-lg shadow-black/10 md:max-w-[85%] ${message.is_staff ? "ms-auto border-purple-400/20 bg-gradient-to-br from-purple-500/20 to-indigo-500/10" : "me-auto border-emerald-400/10 bg-gradient-to-br from-white/[0.09] to-white/[0.04]"}`}>
                         <div className="mb-2 flex items-center justify-between gap-4 text-xs text-gray-400">
                           <span>{message.username} {message.is_staff ? language === "fa" ? "· پشتیبانی" : "· Support" : ""}</span>
                           <time>{new Date(message.created_at.replace(" ", "T") + "Z").toLocaleString(language === "fa" ? "fa-IR" : "en-US")}</time>
@@ -267,8 +267,8 @@ export default function SupportPage() {
                   </div>
 
                   {selected.status !== "closed" ? (
-                    <form onSubmit={sendReply} className="mt-5 flex flex-col gap-3 rounded-2xl border border-white/10 bg-black/15 p-3 md:p-4">
-                      <textarea required maxLength={5000} rows={3} value={reply} onChange={e => setReply(e.target.value)} placeholder={t("پیام خود را بنویس...","Write your message...")} className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm leading-7 outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-2 focus:ring-purple-500/20" />
+                    <form onSubmit={sendReply} className="mt-5 flex flex-col gap-3 rounded-2xl border border-purple-300/15 bg-gradient-to-br from-purple-500/[0.07] to-black/20 p-3 md:p-4">
+                      <textarea required maxLength={5000} rows={3} value={reply} onChange={e => setReply(e.target.value)} placeholder={t("پیام خود را بنویس...","Write your message...")} className="w-full rounded-2xl border border-white/10 bg-[#090910]/80 px-4 py-3.5 text-sm leading-7 outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-2 focus:ring-purple-500/20" />
                       <div className="flex justify-end">
                         <button disabled={busy || !reply.trim()} className="rounded-2xl bg-gradient-to-r from-purple-600 to-violet-500 px-7 py-3.5 text-sm font-bold shadow-lg shadow-purple-900/30 transition hover:-translate-y-0.5 hover:brightness-110 disabled:opacity-50">{t("ارسال پاسخ","Send Reply")}</button>
                       </div>

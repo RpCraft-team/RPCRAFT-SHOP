@@ -4,7 +4,7 @@ import { getShopEnv } from "@/lib/cloudflare/env";
 import { getSessionUser } from "@/lib/cloudflare/session";
 
 
-const MAX_JAR_SIZE = 100 * 1024 * 1024;
+const MAX_JAR_SIZE = 20 * 1024 * 1024;
 const MAX_ICON_SIZE = 5 * 1024 * 1024;
 
 function validImage(type: string, bytes: Uint8Array): boolean {
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest){
 
     if (file.size < 1 || file.size > maxSize) {
       return NextResponse.json(
-        { error: isJar ? "JAR files must be between 1 byte and 100 MB." : "Images must be between 1 byte and 5 MB." },
+        { error: isJar ? "JAR files must be between 1 byte and 20 MB." : "Images must be between 1 byte and 5 MB." },
         { status: 400 }
       );
     }

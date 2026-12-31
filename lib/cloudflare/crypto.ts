@@ -1,4 +1,4 @@
-const ITERATIONS = 100000;
+const ITERATIONS = 600000;
 
 function toBase64(data: Uint8Array): string {
   let binary = "";

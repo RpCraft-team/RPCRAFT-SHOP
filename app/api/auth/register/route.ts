@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getShopEnv } from "@/lib/cloudflare/env";
 import { checkRateLimit } from "@/lib/cloudflare/rate-limit";
 import { hashPassword } from "@/lib/cloudflare/crypto";
+import { createSession } from "@/lib/cloudflare/session";
 
 function secureMatch(a: string, b: string): boolean {
   if (!a || !b || a.length !== b.length) return false;
@@ -65,10 +66,22 @@ export async function POST(request: NextRequest) {
         .bind(userId, username, phone, isInitialOwner ? "owner" : "user")
     ]);
 
-    return NextResponse.json({
+    const token = await createSession(userId);
+    const response = NextResponse.json({
       success: true,
-      message: "Account created successfully. You can now sign in."
+      user: { id: userId, username, role: isInitialOwner ? "owner" : "user" },
+      message: "Account created successfully."
     }, { status: 201 });
+
+    response.cookies.set("rpcraft_session", token, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 30
+    });
+
+    return response;
   } catch (error) {
     console.error("Registration failed:", error);
     return NextResponse.json({ error: "Registration could not be completed. Please try again." }, { status: 500 });

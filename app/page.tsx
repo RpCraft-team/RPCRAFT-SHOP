@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ShoppingBag, ShieldCheck, UploadCloud, Search, LogIn, UserPlus, Settings, LogOut, Package, X, CheckCircle2, Menu } from "lucide-react";
 
+
 type Product = {
   id: string; name: string; description: string; price: number; is_free: boolean;
   version: string; minecraft_versions: string[]; platform: string[]; category: string;
@@ -102,6 +103,7 @@ export default function Home() {
   const [forgotMode, setForgotMode] = useState<"request" | "reset" | false>(false);
   const [resetCode, setResetCode] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
+
   const [form, setForm] = useState({ name: "", description: "", price: "0", version: "1.0.0", mc: "1.21.1", platform: "Paper,Spigot,Purpur", category: "ابزار", free: true, file: null as File | null, iconFile: null as File | null });
 
 
@@ -611,13 +613,8 @@ export default function Home() {
             website,
           })
         });
-        const loginData = await api("/api/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ username: auth.username.trim(), password: auth.password })
-        });
-        const me = await api("/api/auth/me");
-        setSession({user:me.user || loginData.user});
-        setProfile(me.user || loginData.user);
+        setSession({user:data.user});
+        setProfile(data.user);
         setEmailVerification(false);
         setVerificationCode("");
         setAuthOpen(false);
@@ -810,8 +807,8 @@ export default function Home() {
           <label>{t("شماره موبایل","Phone Number")}<input required type="tel" value={auth.phone} onChange={e=>setAuth({...auth,phone:e.target.value})} placeholder={t("۰۹xxxxxxxxx","09xxxxxxxxx")}/></label>
         </>}
         {authMode==="signup" ? <label>{t("ایمیل","Email")}<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label> : <label>{t("نام کاربری","Username")}<input required value={auth.username} onChange={e=>setAuth({...auth,username:e.target.value})}/></label>}
-        <label>{t("رمز عبور","Password")}<input required type="password" minLength={authMode==="signup"?8:1} maxLength={128} pattern={authMode==="signup" ? "[A-Za-z0-9@]{8,128}" : undefined} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
-        {authMode==="signup" && <div className="password-strength"><div className="flex justify-between"><small>{t("قدرت رمز عبور","Password Strength")}</small><small>{getPasswordStrength(auth.password)}/100</small></div><div style={{height:6,background:"rgba(255,255,255,.12)",borderRadius:99,overflow:"hidden",marginTop:6}}><div style={{height:"100%",width:`${getPasswordStrength(auth.password)}%`,background:getPasswordStrength(auth.password)<40?"#ef4444":getPasswordStrength(auth.password)<75?"#eab308":"#22c55e",transition:"width .2s"}}/></div><small className="form-hint">{t("فقط حروف انگلیسی، اعداد و @ مجاز هستند؛ حداقل ۸ کاراکتر.","Only English letters, numbers, and @ are allowed; at least 8 characters.")}</small></div>}
+        <label>{t("رمز عبور","Password")}<input required type="password" minLength={authMode==="signup"?10:1} maxLength={128} pattern={authMode==="signup" ? "[A-Za-z0-9@]{10,128}" : undefined} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>
+        {authMode==="signup" && <div className="password-strength"><div className="flex justify-between"><small>{t("قدرت رمز عبور","Password Strength")}</small><small>{getPasswordStrength(auth.password)}/100</small></div><div style={{height:6,background:"rgba(255,255,255,.12)",borderRadius:99,overflow:"hidden",marginTop:6}}><div style={{height:"100%",width:`${getPasswordStrength(auth.password)}%`,background:getPasswordStrength(auth.password)<40?"#ef4444":getPasswordStrength(auth.password)<75?"#eab308":"#22c55e",transition:"width .2s"}}/></div><small className="form-hint">{t("فقط حروف انگلیسی، اعداد و @ مجاز هستند؛ حداقل ۱۰ کاراکتر.","Only English letters, numbers, and @ are allowed; at least 10 characters.")}</small></div>}
         {authMode==="signup" && <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{position:"absolute",width:1,height:1,opacity:0,pointerEvents:"none"}}/>}
         {authMode==="signup" && <label className="captcha-note"><input type="checkbox" checked={termsAccepted} onChange={e=>setTermsAccepted(e.target.checked)}/> {t("با ساخت حساب، ","By creating an account, ")}<a href="/terms" target="_blank" rel="noreferrer">{t("قوانین و شرایط استفاده از سایت","Terms of Service")}</a>{t(" را می‌پذیرم."," you agree to the website Terms of Service.")}</label>}
       </>}
